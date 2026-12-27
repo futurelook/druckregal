@@ -329,6 +329,39 @@ test('Fotos je Spule: höchstens vier, löschen einzeln und mit der Spule', asyn
   assert.equal((await readdir(photoDir)).length, before);
 });
 
+test('Fotos je Spule: Reihenfolge und Titelbild', async () => {
+  const spool = (await call('POST', '/api/spools', { material: 'PLA', weight: 1000, price: 20, remaining: 700 })).body;
+  const add = () => fetch(`${base}/api/spools/${spool.id}/photos`, {
+    method: 'PUT', headers: { 'x-druckregal': '1', 'content-type': 'image/png' }, body: 'bild',
+  }).then((r) => r.json()).then((r) => r.id);
+  const [a, b, c] = [await add(), await add(), await add()];
+  const sort = async (photos) => (await call('PATCH', `/api/spools/${spool.id}`, { photos })).body;
+  const sorted = await sort([c, a, b]);
+  assert.deepEqual([sorted.photos, sorted.remaining, sorted.price], [[c, a, b], 700, 20]);
+  assert.deepEqual((await sort([b, 9999, 'x'])).photos, [b, c, a], 'Unbekanntes zählt nicht, der Rest behält seine Reihenfolge');
+  const d = await add();
+  assert.deepEqual((await call('GET', `/api/spools/${spool.id}`)).body.photos, [b, c, a, d], 'neue kommen nach hinten');
+  await call('DELETE', `/api/spool-photos/${b}`);
+  assert.equal((await call('GET', '/api/spools')).body.find((s) => s.id === spool.id).photos[0], c);
+});
+
+test('Trocknung: Erinnerung, Datum, Archiv', async () => {
+  const ago = (days) => { const d = new Date(); d.setDate(d.getDate() - days); return d.toLocaleDateString('sv-SE'); };
+  const made = (await call('POST', '/api/spools', { material: 'PETG', weight: 1000 })).body;
+  assert.deepEqual([made.dried, made.dry_days, made.dry_next, made.dry_due], [null, null, null, false]);
+  const patch = async (json) => call('PATCH', `/api/spools/${made.id}`, json);
+  assert.equal((await patch({ dried: ago(40) })).body.dry_due, false, 'ohne Frist keine Erinnerung');
+  assert.deepEqual([(await patch({ dry_days: 41 })).body.dry_due, (await patch({ dry_days: '40' })).body.dry_due], [false, true]);
+  assert.equal((await patch({ archived: true })).body.dry_due, false);
+  const done = (await patch({ archived: false, dried: ago(0) })).body;
+  assert.deepEqual([done.dry_due, done.dry_days, done.dry_next], [false, 40, ago(-40)]);
+  assert.equal((await patch({ dried: '', dry_days: 1 })).body.dry_next, ago(-1), 'nie getrocknet: ab dem Anlegen');
+  assert.equal((await patch({ dry_days: '' })).body.dry_next, null);
+  for (const bad of [{ dried: '2026-02-31' }, { dried: 'gestern' }, { dry_days: 0 }, { dry_days: 1.5 }, { dry_days: -3 }, { dry_days: 9999 }]) {
+    assert.equal((await patch(bad)).status, 400, JSON.stringify(bad));
+  }
+});
+
 test('Statistik', () => {
   assert.deepEqual([monthsOf('last', new Date(2026, 1, 28))[0], monthsOf('last', new Date(2026, 1, 28))[11]], ['2025-03', '2026-02']);
   assert.deepEqual([monthsOf('2025')[0], monthsOf('2025')[11]], ['2025-01', '2025-12']);
@@ -359,5 +392,5 @@ test('alte Datenbank wird gesichert und umgestellt', async () => {
     assert.equal(migrated.db.prepare('SELECT spool_id FROM prints').get().spool_id, null);
     migrated.db.close();
   }
-  assert.ok((await readdir(dataDir)).includes('druckregal.db.vor-version-6'));
+  assert.ok((await readdir(dataDir)).includes('druckregal.db.vor-version-7'));
 });

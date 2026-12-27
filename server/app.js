@@ -561,11 +561,12 @@ export async function createApp({ libraryDir, dataDir, password = '', maxUploadM
     ['PUT', /^\/api\/spools\/(\d+)\/photos$/, async (req, res, [id]) => {
       spools.get(id);
       const file = await savePhoto(req, `spule-${id}`);
-      try { spools.addPhoto(id, file); } catch (err) {
+      let photo;
+      try { photo = spools.addPhoto(id, file); } catch (err) {
         await removePhotos([{ file }]);
         throw err;
       }
-      send(res, 201);
+      send(res, 201, { id: photo });
     }],
 
     ['DELETE', /^\/api\/spools\/(\d+)$/, async (req, res, [id]) => {

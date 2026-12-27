@@ -14,6 +14,7 @@ A self-hosted web app for managing your 3D printing files. The name is German fo
 - Print time, filament usage and layer height read automatically from G-code and 3MF
 - Projects: the STL, 3MF and G-code of one model as a single entry with a shared history
 - Filament inventory with remaining amount, cost per print and up to 4 photos per spool
+- Reminder when a spool should go back into the dryer
 - Printer connection: status, upload and print start for Bambu Lab, Klipper and OctoPrint
 - Upload by drag and drop **and** scanning of existing folders
 - Other types (STEP, BGCode, SCAD, F3D) are managed but not shown in 3D
@@ -127,6 +128,10 @@ app is transmitted. You can turn this off at the bottom of the page under “Ver
   After a failed print, correct the usage in its entry. You can set the remaining amount by hand at any time.
 - **Adjust weight:** enter the remaining amount or weigh the spool. If the empty weight is known, the app works out the
   rest. “Add another like this” adds a further spool of the same kind; empty spools go to the archive.
+- **Photos:** the first photo is the cover in the spool list; “‹” moves a photo forward. On a phone, “Take photo” opens the
+  camera right away.
+- **Drying:** “Dried” in the spool view stores the date. With an interval in days, the spool list shows which spools are
+  due; without a date, the interval counts from the day the spool was added.
 - **Labels** (70 × 30 mm) carry a QR code that opens the spool. Enter the address at which the app can be reached on your
   home network; `localhost` does not work on a phone.
 - The app does not sync with Spoolman. Keep your inventory in one place only.

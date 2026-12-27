@@ -103,7 +103,20 @@ form.print { margin-top: .6rem; }
 .photos { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
 .photos figure { margin: 0; position: relative; }
 .photos img { width: 6rem; height: 6rem; object-fit: cover; border-radius: 6px; display: block; }
-.photos button { position: absolute; top: 2px; right: 2px; padding: 0 .35rem; line-height: 1.3; }
+.photos .remove { position: absolute; top: 2px; right: 2px; padding: 0 .35rem; line-height: 1.3; }
+.photos .forward { position: absolute; bottom: 2px; left: 2px; padding: 0 .55rem; line-height: 1.5; }
+.photos .cover { position: absolute; bottom: 2px; left: 2px; padding: 0 .4rem; border-radius: 6px; background: #000a; color: #fff; font-size: .75rem; pointer-events: none; }
+.photo-add { display: inline-flex; flex-wrap: wrap; gap: .5rem; }
+.photos .zoom { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; }
+#lightbox { width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; border-radius: 0; background: none; overflow: hidden; touch-action: pinch-zoom; }
+#lightbox[open] { display: grid; place-items: center; }
+#lightbox::backdrop { background: #000d; }
+#lightbox img { touch-action: pinch-zoom; max-width: 94vw; max-height: 90dvh; object-fit: contain; border-radius: 8px; }
+#lightbox button { position: absolute; width: 2.8rem; height: 2.8rem; padding: 0; font-size: 1.6rem; line-height: 1; border: 0; border-radius: 50%; background: #000a; color: #fff; }
+#lightbox .close { top: .8rem; right: .8rem; }
+#lightbox .prev { left: .8rem; top: calc(50% - 1.4rem); }
+#lightbox .next { right: .8rem; top: calc(50% - 1.4rem); }
+#lightbox .count { position: absolute; bottom: .8rem; left: 50%; transform: translateX(-50%); padding: .1rem .6rem; border-radius: 1rem; background: #000a; color: #fff; }
 #trash, #queue, #history, #spools, #printers, #backup, #update { max-width: 60rem; margin: 0 auto; }
 .state-printing, .state-paused { color: var(--accent); }
 .state-idle { color: light-dark(#1a7f37, #56d364); }

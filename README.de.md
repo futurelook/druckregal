@@ -14,6 +14,7 @@ Webapp zum Verwalten von 3D-Druck-Dateien.
 - Druckzeit, Filamentverbrauch und Schichthöhe automatisch aus G-Code und 3MF
 - Projekte: STL, 3MF und G-Code eines Modells als ein Eintrag mit gemeinsamer Historie
 - Filamentlager mit Restmenge, Kosten je Druck und bis zu 4 Fotos je Spule
+- Erinnerung, wenn eine Spule wieder in den Trockner sollte
 - Drucker-Anbindung: Status, Hochladen und Druckstart für Bambu Lab, Klipper und OctoPrint
 - Upload per Drag & Drop **und** Einlesen vorhandener Ordner
 - Weitere Typen (STEP, BGCode, SCAD, F3D) werden verwaltet, aber nicht in 3D angezeigt
@@ -123,6 +124,10 @@ werden keine Daten aus der App übertragen. Abschalten lässt sich das ganz unte
   Nach einem Fehldruck den Verbrauch im Eintrag anpassen. Den Rest kannst du jederzeit von Hand setzen.
 - **Gewicht anpassen:** Rest direkt eingeben oder die Spule wiegen. Mit hinterlegtem Leergewicht rechnet die App den
   Rest aus. „Gleiche Spule nochmal“ legt eine weitere Spule derselben Sorte an, leere Spulen kommen ins Archiv.
+- **Fotos:** Das vorderste Foto ist das Titelbild in der Spulenliste, mit „‹“ rückt ein Foto nach vorn. Am Handy öffnet
+  „Foto aufnehmen“ gleich die Kamera.
+- **Trocknung:** „Getrocknet“ in der Spulenansicht merkt sich das Datum. Mit einer Frist in Tagen zeigt die Spulenliste,
+  welche Spulen fällig sind; ohne Datum zählt die Frist ab dem Anlegen der Spule.
 - **Etiketten** (70 × 30 mm) tragen einen QR-Code, der die Spule öffnet. Trag dafür die Adresse ein, unter der die App
   im Heimnetz erreichbar ist; `localhost` funktioniert auf dem Handy nicht.
 - Die App gleicht sich nicht mit Spoolman ab. Pflege den Bestand nur an einer Stelle.

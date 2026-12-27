@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const VERSION = 6;
+export const VERSION = 7;
 
 export function openDb(file) {
   const isNew = !existsSync(file);
@@ -159,6 +159,16 @@ export function openDb(file) {
         file     TEXT NOT NULL                                           -- Name in data/photos
       );
       PRAGMA user_version = 6;
+      COMMIT;
+    `);
+  }
+  if (version < 7) {
+    db.exec(`
+      BEGIN;
+      ALTER TABLE spool_photos ADD COLUMN position INTEGER NOT NULL DEFAULT 0;  -- das vorderste ist das Titelbild
+      ALTER TABLE spools ADD COLUMN dried    TEXT;                       -- zuletzt getrocknet am
+      ALTER TABLE spools ADD COLUMN dry_days INTEGER;                    -- nach so vielen Tagen erinnern, leer = nie
+      PRAGMA user_version = 7;
       COMMIT;
     `);
   }

@@ -521,17 +521,77 @@ function printForm(file, print, spools, cancel) {
       el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
 
+// Großansicht über der App. `photos` enthält Adressen oder neu gewählte Dateien.
+function openLightbox(photos, start, alt) {
+  const dialog = $('#lightbox');
+  const files = [];
+  const sources = photos.map((photo) => {
+    if (!(photo instanceof File)) return photo;
+    files.push(URL.createObjectURL(photo));
+    return files.at(-1);
+  });
+  let index = start;
+  const image = el('img', { alt });
+  const count = el('span', { className: 'count' });
+  const move = (step) => {
+    index = (index + step + sources.length) % sources.length;
+    image.src = sources[index];
+    count.textContent = t`${index + 1} von ${sources.length}`;
+  };
+  const many = sources.length > 1;
+  const arrow = (className, label, step, sign) => many
+    && el('button', { type: 'button', className, title: label, 'aria-label': label, onclick: () => move(step) }, sign);
+  render(dialog, image,
+    arrow('prev', t('Vorheriges Foto'), -1, '‹'),
+    arrow('next', t('Nächstes Foto'), 1, '›'),
+    many && count,
+    el('button', { type: 'button', className: 'close', title: t('Schließen'), 'aria-label': t('Schließen'), onclick: () => dialog.close() }, '×'));
+  let touchX = null;
+  const closed = new AbortController();
+  // nicht als dialog.ontouch…: das kennen Browser ohne Touchscreen beim Laden nicht
+  const onTouch = (type, handler) => dialog.addEventListener(type, handler, { signal: closed.signal, passive: true });
+  dialog.onclick = (event) => { if (event.target === dialog) dialog.close(); };
+  dialog.onkeydown = (event) => {
+    if (many && event.key === 'ArrowLeft') move(-1);
+    if (many && event.key === 'ArrowRight') move(1);
+  };
+  onTouch('touchstart', (event) => { touchX = event.touches.length === 1 ? event.touches[0].clientX : null; });
+  onTouch('touchend', (event) => {
+    const way = touchX == null ? 0 : event.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (many && Math.abs(way) > 50) move(way > 0 ? -1 : 1);
+  });
+  dialog.onclose = () => {
+    closed.abort();
+    dialog.replaceChildren();
+    files.forEach((url) => URL.revokeObjectURL(url));
+  };
+  move(0);
+  dialog.showModal();
+}
+
+const zoomButton = (image, open) => el('button', { type: 'button', className: 'zoom', title: t('Foto vergrößern'), 'aria-label': t('Foto vergrößern'), onclick: open }, image);
+
+const forward = (list, i) => list.with(i - 1, list[i]).with(i, list[i - 1]);
+
+// Erstes Foto: Hinweis „Titelbild“, alle anderen: ein Knopf zum Vorrücken
+const orderMark = (i, count, move) => count > 1 && (i === 0
+  ? el('span', { className: 'cover' }, t('Titelbild'))
+  : el('button', { type: 'button', className: 'forward', title: t('Weiter nach vorn'), 'aria-label': t('Weiter nach vorn'), onclick: move }, '‹'));
+
 // `changed` fehlt, wenn die Fotos nur gezeigt werden
-function photoStrip(ids, url, alt, changed) {
+// `sort` bekommt die neue Reihenfolge, das erste Foto ist dann das Titelbild
+function photoStrip(ids, url, alt, changed, sort) {
   const remove = async (id) => {
     if (!confirm(t('Foto endgültig löschen?'))) return;
     const failed = await api(`${url}/${id}`, { method: 'DELETE' }).then(() => null, (err) => err);
     await changed(); // zeichnet den Dialog neu, eine Meldung käme sonst abhanden
     if (failed) report(failed);
   };
-  return el('div', { className: 'photos' }, ids.map((id) => el('figure', {},
-    el('a', { href: `${url}/${id}`, target: '_blank' }, el('img', { src: `${url}/${id}`, alt })),
-    changed && el('button', { title: t('Foto löschen'), 'aria-label': t('Foto löschen'), onclick: () => remove(id) }, '×'))));
+  return el('div', { className: 'photos' }, ids.map((id, i) => el('figure', {},
+    zoomButton(el('img', { src: `${url}/${id}`, alt }), () => openLightbox(ids.map((x) => `${url}/${x}`), i, alt)),
+    changed && el('button', { className: 'remove', title: t('Foto löschen'), 'aria-label': t('Foto löschen'), onclick: () => remove(id) }, '×'),
+    sort && orderMark(i, ids.length, () => sort(forward(ids, i))))));
 }
 
 // Handyfotos sind oft mehrere MB groß. Lässt sich ein Bild nicht verkleinern, geht das Original hoch.
@@ -549,8 +609,14 @@ async function shrink(photo) {
   } catch { return photo; }
 }
 
-const photoInput = (onchange) => el('label', { className: 'button' }, t('Foto hinzufügen'),
-  el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange }));
+// Auf Handy und Tablet zusätzlich ein Knopf, der gleich die Kamera öffnet
+const photoInput = (onchange) => {
+  const input = (label, props) => el('label', { className: 'button' }, label,
+    el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', hidden: true, onchange, ...props }));
+  return el('div', { className: 'photo-add' },
+    matchMedia('(pointer: coarse)').matches && input(t('Foto aufnehmen'), { accept: 'image/*', capture: 'environment' }),
+    input(t('Foto hinzufügen'), { multiple: true }));
+};
 
 // Fotos im Formular einer Spule: Änderungen werden nur vorgemerkt und gelten erst mit dem Speichern.
 // `photos` enthält Nummern vorhandener Fotos und neu gewählte Dateien.
@@ -559,12 +625,15 @@ function photoPicker(max, saved = []) {
   const box = el('div', {});
   const draw = () => box.replaceChildren(...[
     el('h3', {}, t`Fotos (${photos.length} von ${max})`),
-    el('div', { className: 'photos' }, photos.map((photo) => {
+    el('div', { className: 'photos' }, photos.map((photo, i) => {
       const isNew = photo instanceof File;
       const src = isNew ? URL.createObjectURL(photo) : `/api/spool-photos/${photo}`;
       const done = () => isNew && URL.revokeObjectURL(src);
-      return el('figure', {}, el('img', { src, alt: t('Foto der Spule'), onload: done, onerror: done }),
-        el('button', { type: 'button', title: t('Foto löschen'), 'aria-label': t('Foto löschen'), onclick: () => { photos.splice(photos.indexOf(photo), 1); draw(); } }, '×'));
+      return el('figure', {},
+        zoomButton(el('img', { src, alt: t('Foto der Spule'), onload: done, onerror: done }),
+          () => openLightbox(photos.map((x) => (x instanceof File ? x : `/api/spool-photos/${x}`)), i, t('Foto der Spule'))),
+        el('button', { type: 'button', className: 'remove', title: t('Foto löschen'), 'aria-label': t('Foto löschen'), onclick: () => { photos.splice(photos.indexOf(photo), 1); draw(); } }, '×'),
+        orderMark(i, photos.length, () => { photos.splice(i - 1, 2, photo, photos[i - 1]); draw(); }));
     })),
     photos.length < max && photoInput((event) => {
       const chosen = [...event.target.files];
@@ -576,9 +645,14 @@ function photoPicker(max, saved = []) {
   draw();
   const store = async (spoolId) => {
     for (const id of saved.filter((x) => !photos.includes(x))) await api(`/api/spool-photos/${id}`, { method: 'DELETE' });
+    const ids = new Map();
     for (const photo of photos.filter((x) => x instanceof File)) {
       const body = await shrink(photo);
-      await api(`/api/spools/${spoolId}/photos`, { method: 'PUT', body, type: body.type });
+      ids.set(photo, (await api(`/api/spools/${spoolId}/photos`, { method: 'PUT', body, type: body.type })).id);
+    }
+    const unsorted = [...saved.filter((x) => photos.includes(x)), ...ids.keys()];
+    if (photos.some((x, i) => x !== unsorted[i])) {
+      await api(`/api/spools/${spoolId}`, { method: 'PATCH', json: { photos: photos.map((x) => ids.get(x) ?? x) } });
     }
   };
   return { box, store };
@@ -775,7 +849,7 @@ function printerForm(p, cancel) {
 /* ---------- Filament ---------- */
 
 let shopOpen = false;
-let spoolFilter = { q: '', material: '', location: '', archived: false };
+let spoolFilter = { q: '', material: '', location: '', archived: false, dry: false };
 
 function swatch(s, className = 'swatch') {
   const node = el('span', { className });
@@ -803,13 +877,15 @@ async function loadSpools() {
   pick(material, spoolFilter.material);
   pick(location, spoolFilter.location);
   const archived = el('input', { type: 'checkbox', checked: spoolFilter.archived });
+  const toDry = spools.filter((s) => s.dry_due).length;
+  const dry = el('input', { type: 'checkbox', checked: spoolFilter.dry && toDry > 0 });
 
   const draw = () => {
-    spoolFilter = { q: search.value, material: material.value, location: location.value, archived: archived.checked };
+    spoolFilter = { q: search.value, material: material.value, location: location.value, archived: archived.checked, dry: dry.checked };
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = spools.filter((s) => {
       const text = `#${s.id} ${s.name} ${s.brand} ${s.material} ${s.color} ${s.location} ${s.article} ${s.batch}`.toLowerCase();
-      return (archived.checked || !s.archived) && (!material.value || s.material === material.value)
+      return (archived.checked || !s.archived) && (!dry.checked || s.dry_due) && (!material.value || s.material === material.value)
         && (!location.value || s.location === location.value) && words.every((w) => text.includes(w));
     });
     const active = shown.filter((s) => !s.archived);
@@ -818,10 +894,10 @@ async function loadSpools() {
     const low = active.filter(isLow).length;
     summary.textContent = !spools.length ? t('Noch keine Spulen eingetragen.')
       : [active.length === 1 ? t`${active.length} Spule` : t`${active.length} Spulen`, t`noch ${num(total / 1000, 2)} kg`,
-        worth && t`Wert ${euro(worth)}`, low && t`${low} fast leer`].filter(Boolean).join(' · ');
+        worth && t`Wert ${euro(worth)}`, low && t`${low} fast leer`, toDry > 0 && t`${toDry} trocknen`].filter(Boolean).join(' · ');
     cards.replaceChildren(...shown.map(spoolCard));
   };
-  for (const input of [search, material, location, archived]) input.addEventListener('input', draw);
+  for (const input of [search, material, location, archived, dry]) input.addEventListener('input', draw);
   draw();
   const listed = shoppingGroups(spools);
   const shop = el('div', { hidden: !shopOpen }, shoppingList(listed));
@@ -832,7 +908,8 @@ async function loadSpools() {
   } }, t`Einkaufsliste (${listed.length})`);
   $('#spools').replaceChildren(
     el('div', { className: 'spool-filter' }, el('button', { className: 'primary', onclick: () => editSpool(null) }, t('Spule hinzufügen')), shopButton,
-      search, material, location, el('label', {}, archived, t(' Archiv zeigen'))),
+      search, material, location, el('label', {}, archived, t(' Archiv zeigen')),
+      toDry > 0 && el('label', { className: 'warn' }, dry, t` Trocknen fällig (${toDry})`)),
     shop, summary, cards);
 }
 
@@ -883,7 +960,7 @@ function shoppingList(groups) {
 }
 
 // Alles übernehmen, was zur Sorte gehört und nicht zur einzelnen Spule.
-const sameKind = ({ id, location, batch, notes, archived, ...rest }) => rest;
+const sameKind = ({ id, location, batch, notes, archived, dried, ...rest }) => rest;
 
 // Zahl oder Bereich wie „240–270“
 const degrees = (v) => String(v).split('–').map((n) => num(Number(n))).join('–');
@@ -895,6 +972,7 @@ function spoolCard(s) {
       el('div', {}, el('strong', {}, s.name), el('span', { className: 'muted' }, ` #${s.id}`)),
       el('div', { className: 'muted' }, [s.material, s.location && t`Ort: ${s.location}`,
         s.last_used && t`${when(s.last_used)} benutzt`, s.archived && t('im Archiv')].filter(Boolean).join(' · ')),
+      s.dry_due && el('div', { className: 'warn' }, t('Trocknen fällig')),
       el('div', { className: isLow(s) ? 'warn' : '' }, t`${num(s.remaining)} g von ${num(s.weight, 0)} g · ${num(s.meters, 0)} m`),
       el('progress', { max: s.weight, value: Math.max(0, s.remaining) })),
     s.photos.length > 0 && el('img', { className: 'spool-photo', src: `/api/spool-photos/${s.photos[0]}`, alt: t('Foto der Spule'), loading: 'lazy' }));
@@ -942,6 +1020,7 @@ async function openSpool(id) {
     el('div', { className: 'spool-body' },
       el('div', { className: 'actions' },
         el('button', { onclick: () => box.replaceChildren(weighForm(s, change, () => box.replaceChildren())) }, t('Gewicht anpassen')),
+        el('button', { onclick: () => box.replaceChildren(dryForm(s, change, () => box.replaceChildren())) }, t('Getrocknet')),
         el('button', { onclick: () => editSpool(s) }, t('Bearbeiten')),
         el('button', { onclick: copy }, t('Gleiche Spule nochmal')),
         el('button', { onclick: () => box.replaceChildren(labelForm(s, () => box.replaceChildren())) }, t('Etikett drucken')),
@@ -955,14 +1034,17 @@ async function openSpool(id) {
         el('span', { className: 'muted' }, t`verbraucht ${num(s.used)} g`)),
       el('progress', { max: s.weight, value: Math.max(0, s.remaining) }),
       el('h3', {}, t`Fotos (${s.photos.length} von ${MAX_SPOOL_PHOTOS})`),
-      photoStrip(s.photos, '/api/spool-photos', t('Foto der Spule'), changed),
+      photoStrip(s.photos, '/api/spool-photos', t('Foto der Spule'), changed, (photos) => change({ photos })),
       s.photos.length < MAX_SPOOL_PHOTOS && photoButton(`/api/spools/${s.id}/photos`, changed, shrink),
       el('div', { className: 'spool-columns' },
         el('div', {}, el('h3', {}, t('Spule')), el('dl', {},
           row(t('Ort'), s.location), row(t('Chargennummer'), s.batch), row(t('Leergewicht'), unit(s.tare, 'g')),
           row(t('Preis'), s.price == null ? null : `${euro(s.price)} (${euro((s.price / s.weight) * 1000)}/kg)`),
           row(t('Angelegt'), s.created && day(s.created)), row(t('Erste Verwendung'), s.first_used && day(s.first_used)),
-          row(t('Letzte Verwendung'), s.last_used && day(s.last_used)), row(t('Notizen'), s.notes))),
+          row(t('Letzte Verwendung'), s.last_used && day(s.last_used)),
+          row(t('Zuletzt getrocknet'), s.dried && day(s.dried)),
+          s.dry_next && row(t('Wieder trocknen'), el('span', { className: s.dry_due ? 'warn' : '' }, s.dry_due ? t`fällig seit ${day(s.dry_next)}` : t`ab ${day(s.dry_next)}`)),
+          row(t('Notizen'), s.notes))),
         el('div', {}, el('h3', {}, 'Filament'), el('dl', {},
           row(t('Hersteller'), s.brand), row('Material', s.material), row(t('Farbe'), el('span', {}, swatch(s), [s.color, s.hex].filter(Boolean).join(' · '))),
           row(t('Durchmesser'), unit(s.diameter ?? 1.75, 'mm')),
@@ -1003,6 +1085,19 @@ function weighForm(s, change, cancel) {
   el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Übernehmen')),
     el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
+
+function dryForm(s, change, cancel) {
+  const dried = el('input', { type: 'date', value: new Date().toLocaleDateString('sv-SE'), required: true });
+  const days = dryDaysInput(s.dry_days);
+  return el('form', { className: 'print', onsubmit: (event) => {
+    event.preventDefault();
+    change({ dried: dried.value, dry_days: days.value });
+  } },
+  el('div', { className: 'row' }, field(t('Getrocknet am'), dried), field(t('Erinnern nach (Tage)'), days)),
+  el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Übernehmen')),
+    el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
+}
+const dryDaysInput = (value) => el('input', { type: 'number', min: 1, max: 3650, step: 1, value: value ?? '', placeholder: t('leer = nie erinnern') });
 
 function labelContent(s, base) {
   return [
@@ -1067,6 +1162,8 @@ async function editSpool(s, template = {}, bought = []) {
     density: number('density', { placeholder: t('leer = üblicher Wert') }),
     nozzle_temp: text('nozzle_temp', { placeholder: t('z. B. 240-270') }),
     bed_temp: text('bed_temp', { placeholder: t('z. B. 65-75') }),
+    dried: el('input', { type: 'date', value: start.dried ?? '' }),
+    dry_days: dryDaysInput(start.dry_days),
     notes: el('textarea', { rows: 2, value: start.notes ?? '' }),
   };
   if (!s) inputs.remaining = el('input', { type: 'number', min: 0, step: 'any', placeholder: t('leer = voll') });
@@ -1098,6 +1195,7 @@ async function editSpool(s, template = {}, bought = []) {
       el('div', { className: 'row' }, field(t('Filament auf voller Spule (g)'), inputs.weight),
         inputs.remaining && field(t('Jetziger Rest (g)'), inputs.remaining), field(t('Preis (€)'), inputs.price), field(t('Leergewicht der Spule (g)'), inputs.tare)),
       el('div', { className: 'row' }, field(t('Ort'), inputs.location), field(t('Chargennummer'), inputs.batch), field(t('Artikelnummer'), inputs.article)),
+      el('div', { className: 'row' }, field(t('Zuletzt getrocknet'), inputs.dried), field(t('Erinnern nach (Tage)'), inputs.dry_days)),
       field(t('Notizen'), inputs.notes),
       photos.box,
       datalist('dl-brands', known('brand')),

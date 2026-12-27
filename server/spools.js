@@ -11,22 +11,32 @@ const NUMBERS = {
   price: 'Preis', tare: 'Leergewicht der Spule', diameter: 'Durchmesser', density: 'Dichte',
 };
 const RANGES = ['nozzle_temp', 'bed_temp']; // Zahl oder Text wie „240–270“
-const COLUMNS = ['name', ...Object.keys(TEXTS), 'hex', 'weight', 'correction', ...Object.keys(NUMBERS), ...RANGES, 'archived', 'shop'];
+const COLUMNS = ['name', ...Object.keys(TEXTS), 'hex', 'weight', 'correction', ...Object.keys(NUMBERS), ...RANGES, 'dried', 'dry_days', 'archived', 'shop'];
 
 const round1 = (v) => Math.round(v * 10) / 10;
 const densityOf = (s) => s.density || DENSITY[s.material.toUpperCase().split(/[\s-]/)[0]] || DENSITY.PLA;
 
 const MAX_PHOTOS = 4;
+// Nächste Trocknung. Nie getrocknete Spulen zählen ab dem Tag, an dem sie angelegt wurden.
+function dryNext({ dried, created, dry_days: days }) {
+  if (!days || !(dried ?? created)) return null;
+  const date = new Date(`${dried ?? created}T12:00`);
+  date.setDate(date.getDate() + days);
+  return date.toLocaleDateString('sv-SE');
+}
+
 const LOW = 0.1; // unter 10 % gilt eine Spule als fast leer
 
 function present({ correction, ...s }) {
   const remaining = round1(s.weight + correction - (s.used ?? 0));
   const gramsPerMeter = Math.PI * ((s.diameter || 1.75) / 2) ** 2 * densityOf(s);
   const low = remaining < s.weight * LOW;
+  const next = dryNext(s);
   return {
     ...s, low: low && !s.archived, on_list: s.shop === 1 || (s.shop == null && low && !s.archived), prints: s.prints ?? 0, remaining, used: round1(s.weight - remaining),
     meters: Math.max(0, Math.round(remaining / gramsPerMeter)),
     default_density: densityOf({ ...s, density: null }),
+    dry_next: next, dry_due: !s.archived && next != null && next <= new Date().toLocaleDateString('sv-SE'),
   };
 }
 
@@ -35,6 +45,20 @@ function amount(value, label) {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) throw new HttpError(400, `${label} ist ungültig`);
   return n;
+}
+
+function driedOn(value) {
+  if (value === '' || value == null) return null;
+  // Der 31.02. würde sonst still zum 3. März
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T12:00`).toLocaleDateString('sv-SE') === value;
+  if (!valid) throw new HttpError(400, 'Datum der Trocknung ist ungültig');
+  return value;
+}
+
+function dryDays(value) {
+  const days = amount(value, 'Erinnerung');
+  if (days != null && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new HttpError(400, 'Erinnerung bitte in ganzen Tagen angeben, höchstens 3650');
+  return days;
 }
 
 // Auf Spulen steht meist ein Bereich: 240-270, 240 – 270 °C, 240 bis 270
@@ -48,7 +72,7 @@ function range(value) {
 }
 
 export function createSpools(db) {
-  const photosOf = db.prepare('SELECT id, file FROM spool_photos WHERE spool_id = ? ORDER BY id');
+  const photosOf = db.prepare('SELECT id, file FROM spool_photos WHERE spool_id = ? ORDER BY position, id');
   const show = (row) => ({ ...present(row), photos: photosOf.all(row.id).map((p) => p.id) });
 
   function get(id) {
@@ -63,6 +87,8 @@ export function createSpools(db) {
     for (const [key, max] of Object.entries(TEXTS)) row[key] = String(v[key] ?? '').trim().slice(0, max);
     for (const [key, label] of Object.entries(NUMBERS)) row[key] = amount(v[key], label);
     for (const key of RANGES) row[key] = range(v[key]);
+    row.dried = driedOn(v.dried);
+    row.dry_days = dryDays(v.dry_days);
     row.name = String(v.name ?? '').trim().slice(0, 200) || [row.brand, row.material, row.color].filter(Boolean).join(' ');
     if (!row.name) throw new HttpError(400, 'Name oder Material fehlt');
     row.weight = amount(v.weight, 'Gewicht');
@@ -87,11 +113,23 @@ export function createSpools(db) {
     return show(get(lastInsertRowid));
   }
 
+  // Fotos, die in `wanted` fehlen (gerade erst hochgeladen), bleiben hinten.
+  function sortPhotos(id, wanted) {
+    const place = (photo) => (wanted.includes(photo.id) ? wanted.indexOf(photo.id) : wanted.length);
+    const set = db.prepare('UPDATE spool_photos SET position = ? WHERE id = ?');
+    photosOf.all(id).sort((a, b) => place(a) - place(b)).forEach((photo, i) => set.run(i, photo.id));
+    return show(get(id));
+  }
+
   return {
     get: (id) => show(get(id)),
     list: () => db.prepare(`${QUERY} ORDER BY s.archived, s.material, s.name, s.id`).all().map(show),
     create: (body) => save(body),
-    update: (id, body) => save(body, get(id)),
+    update(id, body) {
+      const old = get(id);
+      const saved = save(body, old);
+      return Array.isArray(body.photos) ? sortPhotos(old.id, body.photos) : saved;
+    },
     // Liefert die Namen der Fotodateien, die danach gelöscht werden können
     remove(id) {
       const spool = get(id);
@@ -101,7 +139,8 @@ export function createSpools(db) {
     },
     addPhoto(id, file) {
       if (photosOf.all(get(id).id).length >= MAX_PHOTOS) throw new HttpError(409, 'Je Spule sind höchstens 4 Fotos möglich');
-      db.prepare('INSERT INTO spool_photos (spool_id, file) VALUES (?, ?)').run(Number(id), file);
+      return Number(db.prepare(`INSERT INTO spool_photos (spool_id, file, position)
+        VALUES (?1, ?2, (SELECT COALESCE(MAX(position), -1) + 1 FROM spool_photos WHERE spool_id = ?1))`).run(Number(id), file).lastInsertRowid);
     },
 
     // Wird eine Datei samt Historie gelöscht, bleibt das Filament trotzdem verbraucht.
