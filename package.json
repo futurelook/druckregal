@@ -1,0 +1,25 @@
+{
+  "name": "druckregal",
+  "version": "1.0.0",
+  "description": "Verwaltung für 3D-Druck-Dateien",
+  "license": "MIT",
+  "repository": "github:futurelook/druckregal",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "basic-ftp": "^6.2.8",
+    "mqtt": "^5.18.1",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "aedes": "^2.2.1"
+  }
+}

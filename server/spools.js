@@ -1,0 +1,91 @@
+// Filamentlager: Der Rest ergibt sich aus Spulengewicht, eingetragenen Drucken und Abgleich.
+import { HttpError } from './library.js';
+import { DENSITY } from './metadata.js';
+
+const QUERY = `SELECT s.*, u.used, u.prints, u.first_used, u.last_used FROM spools s LEFT JOIN (
+  SELECT spool_id, SUM(grams) AS used, COUNT(*) AS prints, MIN(date) AS first_used, MAX(date) AS last_used
+  FROM prints WHERE spool_id IS NOT NULL GROUP BY spool_id) u ON u.spool_id = s.id`;
+
+const TEXTS = { brand: 100, material: 100, color: 100, location: 100, batch: 100, article: 100, notes: 5000 };
+const NUMBERS = {
+  price: 'Preis', tare: 'Leergewicht der Spule', diameter: 'Durchmesser', density: 'Dichte',
+  nozzle_temp: 'Düsentemperatur', bed_temp: 'Betttemperatur',
+};
+const COLUMNS = ['name', ...Object.keys(TEXTS), 'hex', 'weight', 'correction', ...Object.keys(NUMBERS), 'archived', 'shop'];
+
+const round1 = (v) => Math.round(v * 10) / 10;
+const densityOf = (s) => s.density || DENSITY[s.material.toUpperCase().split(/[\s-]/)[0]] || DENSITY.PLA;
+
+const LOW = 0.1; // unter 10 % gilt eine Spule als fast leer
+
+function present({ correction, ...s }) {
+  const remaining = round1(s.weight + correction - (s.used ?? 0));
+  const gramsPerMeter = Math.PI * ((s.diameter || 1.75) / 2) ** 2 * densityOf(s);
+  const low = remaining < s.weight * LOW;
+  return {
+    ...s, low: low && !s.archived, on_list: s.shop === 1 || (s.shop == null && low && !s.archived), prints: s.prints ?? 0, remaining, used: round1(s.weight - remaining),
+    meters: Math.max(0, Math.round(remaining / gramsPerMeter)),
+    default_density: densityOf({ ...s, density: null }),
+  };
+}
+
+function amount(value, label) {
+  if (value === '' || value == null) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) throw new HttpError(400, `${label} ist ungültig`);
+  return n;
+}
+
+export function createSpools(db) {
+  function get(id) {
+    const row = db.prepare(`${QUERY} WHERE s.id = ?`).get(Number(id));
+    if (!row) throw new HttpError(404, 'Spule nicht gefunden');
+    return row;
+  }
+
+  function save(body, old) {
+    const v = { ...old, ...body };
+    const row = { hex: /^#[0-9a-f]{6}$/i.test(v.hex ?? '') ? v.hex : '#888888', archived: v.archived ? 1 : 0 };
+    for (const [key, max] of Object.entries(TEXTS)) row[key] = String(v[key] ?? '').trim().slice(0, max);
+    for (const [key, label] of Object.entries(NUMBERS)) row[key] = amount(v[key], label);
+    row.name = String(v.name ?? '').trim().slice(0, 200) || [row.brand, row.material, row.color].filter(Boolean).join(' ');
+    if (!row.name) throw new HttpError(400, 'Name oder Material fehlt');
+    row.weight = amount(v.weight, 'Gewicht');
+    if (!row.weight) throw new HttpError(400, 'Gewicht fehlt');
+    const remaining = amount(body.remaining, 'Rest');
+    row.correction = remaining == null ? old?.correction ?? 0 : remaining - row.weight + (old?.used ?? 0);
+
+    // Einkaufsliste: Eine verbrauchte Spule bleibt darauf, auch wenn sie ins Archiv kommt.
+    const isLow = row.weight + row.correction - (old?.used ?? 0) < row.weight * LOW;
+    row.shop = old ? old.shop : null;
+    if (old && body.shop !== undefined) row.shop = body.shop ? 1 : 0;
+    if (old && row.archived && !old.archived && isLow) row.shop ??= 1;
+    if (row.shop === 0 && !isLow) row.shop = null; // beim nächsten Leerwerden wieder vorschlagen
+
+    const values = COLUMNS.map((c) => row[c]);
+    if (old) {
+      db.prepare(`UPDATE spools SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...values, old.id);
+      return present(get(old.id));
+    }
+    const { lastInsertRowid } = db.prepare(`INSERT INTO spools (${COLUMNS.join(', ')}, created)
+      VALUES (${COLUMNS.map(() => '?').join(', ')}, ?)`).run(...values, new Date().toLocaleDateString('sv-SE'));
+    return present(get(lastInsertRowid));
+  }
+
+  return {
+    get: (id) => present(get(id)),
+    list: () => db.prepare(`${QUERY} ORDER BY s.archived, s.material, s.name, s.id`).all().map(present),
+    create: (body) => save(body),
+    update: (id, body) => save(body, get(id)),
+    remove: (id) => db.prepare('DELETE FROM spools WHERE id = ?').run(get(id).id),
+
+    // Wird eine Datei samt Historie gelöscht, bleibt das Filament trotzdem verbraucht.
+    // Vor dem Löschen aufrufen; das Ergebnis danach ausführen.
+    keepUsage(fileId) {
+      const used = db.prepare(`SELECT spool_id, SUM(grams) AS grams FROM prints
+        WHERE file_id = ? AND spool_id IS NOT NULL AND grams IS NOT NULL GROUP BY spool_id`).all(fileId);
+      const book = db.prepare('UPDATE spools SET correction = correction - ? WHERE id = ?');
+      return () => used.forEach((u) => book.run(u.grams, u.spool_id));
+    },
+  };
+}

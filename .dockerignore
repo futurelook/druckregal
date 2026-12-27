@@ -1,0 +1,9 @@
+node_modules
+data
+library
+test
+*.md
+.env
+.claude
+.update
+.git

@@ -1,0 +1,18 @@
+# Nach dem Veröffentlichen eines Releases zeigt auch das Docker-Etikett "latest" auf diese Version.
+name: Release veröffentlicht
+on:
+  release:
+    types: [released]
+permissions:
+  packages: write
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$image:latest" "$image:${GITHUB_REF_NAME#v}"

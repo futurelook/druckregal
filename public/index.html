@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Druckregal</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%23e8710a' d='M8 1 15 4.5v7L8 15 1 11.5v-7z'/></svg>">
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/", "qrcode-generator": "/vendor/qrcode.mjs" } }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>Druckregal</h1>
+    <nav>
+      <button id="tab-files" class="tab active">Dateien</button>
+      <button id="tab-queue" class="tab">Warteschlange</button>
+      <button id="tab-history" class="tab">Druck-Historie</button>
+      <button id="tab-spools" class="tab">Filament</button>
+      <button id="tab-printers" class="tab">Drucker</button>
+      <button id="tab-backup" class="tab">Backup</button>
+    </nav>
+    <input id="search" type="search" placeholder="Suchen: Name, Ordner, Tag, Notiz …">
+    <button id="scan" title="Bibliothek neu einlesen">Neu einlesen</button>
+    <label class="button primary">Hochladen<input id="upload" type="file" multiple hidden></label>
+  </header>
+
+  <div id="update-bar" class="update-bar" hidden></div>
+
+  <main id="view-files">
+    <aside>
+      <label>Ordner <select id="f-folder"></select></label>
+      <div class="actions">
+        <button id="new-folder">Neuer Ordner</button>
+        <button id="rename-folder" hidden>Umbenennen</button>
+        <button id="delete-folder" class="danger" hidden>Löschen</button>
+      </div>
+      <form id="folder-form" hidden>
+        <label>Name des Ordners
+          <input id="folder-name" required maxlength="200" placeholder="z. B. Haushalt/Küche">
+        </label>
+        <div class="actions">
+          <button class="primary" id="folder-submit">Anlegen</button>
+          <button type="button" id="folder-cancel">Abbrechen</button>
+        </div>
+      </form>
+      <label>Status
+        <select id="f-status">
+          <option value="">Alle</option>
+          <option value="unprinted">Noch nie gedruckt</option>
+          <option value="printed">Schon gedruckt</option>
+          <option value="missing">Datei fehlt</option>
+        </select>
+      </label>
+      <label>Typ <select id="f-type"></select></label>
+      <label>Sortierung
+        <select id="f-sort">
+          <option value="date">Neueste zuerst</option>
+          <option value="name">Name</option>
+          <option value="size">Größe</option>
+        </select>
+      </label>
+      <div id="tags" class="chips"></div>
+      <button id="open-trash">Papierkorb</button>
+    </aside>
+    <section>
+      <div class="count-row">
+        <p id="count" class="muted"></p>
+        <button id="select">Auswählen</button>
+      </div>
+      <div id="bulk" hidden></div>
+      <div id="grid"></div>
+    </section>
+  </main>
+
+  <main id="view-trash" hidden>
+    <section id="trash"></section>
+  </main>
+
+  <main id="view-queue" hidden>
+    <section id="queue"></section>
+  </main>
+
+  <main id="view-history" hidden>
+    <section id="history"></section>
+  </main>
+
+  <main id="view-spools" hidden>
+    <section id="spools"></section>
+  </main>
+
+  <main id="view-printers" hidden>
+    <section id="printers"></section>
+  </main>
+
+  <main id="view-backup" hidden>
+    <section id="backup"></section>
+  </main>
+
+  <main id="view-update" hidden>
+    <section id="update"></section>
+  </main>
+
+  <footer><button id="open-update">Version und Updates</button></footer>
+
+  <dialog id="detail"></dialog>
+  <div id="label" class="label"></div>
+  <div id="drop" hidden>Dateien hier ablegen</div>
+  <div id="toast" role="status" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
