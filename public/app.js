@@ -851,6 +851,9 @@ function shoppingList(groups) {
 // Alles übernehmen, was zur Sorte gehört und nicht zur einzelnen Spule.
 const sameKind = ({ id, location, batch, notes, archived, ...rest }) => rest;
 
+// Zahl oder Bereich wie „240–270“
+const degrees = (v) => String(v).split('–').map((n) => num(Number(n))).join('–');
+
 function spoolCard(s) {
   return el('button', { className: `print spool-card${s.archived ? ' archived' : ''}`, onclick: () => openSpool(s.id).catch(report) },
     swatch(s, 'swatch big'),
@@ -930,7 +933,7 @@ async function openSpool(id) {
           row(t('Hersteller'), s.brand), row('Material', s.material), row(t('Farbe'), el('span', {}, swatch(s), [s.color, s.hex].filter(Boolean).join(' · '))),
           row(t('Durchmesser'), unit(s.diameter ?? 1.75, 'mm')),
           row(t('Dichte'), `${num(s.density ?? s.default_density, 2)} g/cm³${s.density == null ? t(' (üblicher Wert)') : ''}`),
-          row(t('Düse'), unit(s.nozzle_temp, '°C')), row(t('Bett'), unit(s.bed_temp, '°C')), row(t('Artikelnummer'), s.article)))),
+          row(t('Düse'), s.nozzle_temp == null ? null : `${degrees(s.nozzle_temp)} °C`), row(t('Bett'), s.bed_temp == null ? null : `${degrees(s.bed_temp)} °C`), row(t('Artikelnummer'), s.article)))),
       el('h3', {}, t`Drucke mit dieser Spule (${s.history.length})`),
       s.history.length ? s.history.map((p) => printCard(p, {
         title: el('button', { onclick: () => openDetail(p.file_id).catch(report) }, p.file_name),
@@ -973,7 +976,7 @@ function labelContent(s, base) {
     el('div', { className: 'label-text' },
       el('b', {}, s.name),
       el('div', {}, swatch(s), [s.material, s.color].filter(Boolean).join(' · ')),
-      el('div', {}, [s.nozzle_temp != null && t`Düse ${num(s.nozzle_temp)} °C`, s.bed_temp != null && t`Bett ${num(s.bed_temp)} °C`].filter(Boolean).join(' · ')),
+      el('div', {}, [s.nozzle_temp != null && t`Düse ${degrees(s.nozzle_temp)} °C`, s.bed_temp != null && t`Bett ${degrees(s.bed_temp)} °C`].filter(Boolean).join(' · ')),
       s.tare != null && el('div', {}, t`Leergewicht ${num(s.tare)} g`),
       el('b', { className: 'number' }, `#${s.id}`)),
   ].filter(Boolean);
@@ -1028,8 +1031,8 @@ async function editSpool(s, template = {}, bought = []) {
     article: text('article'),
     diameter: number('diameter', { value: start.diameter ?? 1.75 }),
     density: number('density', { placeholder: t('leer = üblicher Wert') }),
-    nozzle_temp: number('nozzle_temp'),
-    bed_temp: number('bed_temp'),
+    nozzle_temp: text('nozzle_temp', { placeholder: t('z. B. 240-270') }),
+    bed_temp: text('bed_temp', { placeholder: t('z. B. 65-75') }),
     notes: el('textarea', { rows: 2, value: start.notes ?? '' }),
   };
   if (!s) inputs.remaining = el('input', { type: 'number', min: 0, step: 'any', placeholder: t('leer = voll') });

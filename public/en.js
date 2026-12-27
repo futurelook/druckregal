@@ -270,6 +270,8 @@ export const texts = {
   'Neue Spule': 'New spool',
   'Farbton': 'Shade',
   'Düse (°C)': 'Nozzle (°C)',
+  'z. B. 240-270': 'e.g. 240-270',
+  'z. B. 65-75': 'e.g. 65-75',
   'Bett (°C)': 'Bed (°C)',
   'Durchmesser (mm)': 'Diameter (mm)',
   'Dichte (g/cm³)': 'Density (g/cm³)',
@@ -491,12 +493,11 @@ export const messages = {
   'Leergewicht der Spule': 'Empty spool weight',
   'Durchmesser': 'Diameter',
   'Dichte': 'Density',
-  'Düsentemperatur': 'Nozzle temperature',
-  'Betttemperatur': 'Bed temperature',
   'Gewicht': 'Weight',
   'Rest': 'Remaining amount',
   'Name oder Material fehlt': 'Name or material missing',
   'Gewicht fehlt': 'Weight missing',
+  'Temperatur bitte als Zahl oder Bereich angeben, z. B. 240-270': 'Please enter the temperature as a number or a range, e.g. 240-270',
   'Je Spule sind höchstens 4 Fotos möglich': 'Each spool can have up to 4 photos',
 
   // Drucker

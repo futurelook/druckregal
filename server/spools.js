@@ -9,9 +9,9 @@ const QUERY = `SELECT s.*, u.used, u.prints, u.first_used, u.last_used FROM spoo
 const TEXTS = { brand: 100, material: 100, color: 100, location: 100, batch: 100, article: 100, notes: 5000 };
 const NUMBERS = {
   price: 'Preis', tare: 'Leergewicht der Spule', diameter: 'Durchmesser', density: 'Dichte',
-  nozzle_temp: 'Düsentemperatur', bed_temp: 'Betttemperatur',
 };
-const COLUMNS = ['name', ...Object.keys(TEXTS), 'hex', 'weight', 'correction', ...Object.keys(NUMBERS), 'archived', 'shop'];
+const RANGES = ['nozzle_temp', 'bed_temp']; // Zahl oder Text wie „240–270“
+const COLUMNS = ['name', ...Object.keys(TEXTS), 'hex', 'weight', 'correction', ...Object.keys(NUMBERS), ...RANGES, 'archived', 'shop'];
 
 const round1 = (v) => Math.round(v * 10) / 10;
 const densityOf = (s) => s.density || DENSITY[s.material.toUpperCase().split(/[\s-]/)[0]] || DENSITY.PLA;
@@ -37,6 +37,16 @@ function amount(value, label) {
   return n;
 }
 
+// Auf Spulen steht meist ein Bereich: 240-270, 240 – 270 °C, 240 bis 270
+function range(value) {
+  const text = String(value ?? '').replaceAll(',', '.').replace(/°\s*C?/gi, '').trim();
+  if (!text) return null;
+  const match = /^(\d+(?:\.\d+)?)(?:\s*(?:-|–|—|bis|to)\s*(\d+(?:\.\d+)?))?$/i.exec(text);
+  if (!match) throw new HttpError(400, 'Temperatur bitte als Zahl oder Bereich angeben, z. B. 240-270');
+  const [low, high] = [Number(match[1]), Number(match[2] ?? match[1])].sort((a, b) => a - b);
+  return low === high ? low : `${low}–${high}`;
+}
+
 export function createSpools(db) {
   const photosOf = db.prepare('SELECT id, file FROM spool_photos WHERE spool_id = ? ORDER BY id');
   const show = (row) => ({ ...present(row), photos: photosOf.all(row.id).map((p) => p.id) });
@@ -52,6 +62,7 @@ export function createSpools(db) {
     const row = { hex: /^#[0-9a-f]{6}$/i.test(v.hex ?? '') ? v.hex : '#888888', archived: v.archived ? 1 : 0 };
     for (const [key, max] of Object.entries(TEXTS)) row[key] = String(v[key] ?? '').trim().slice(0, max);
     for (const [key, label] of Object.entries(NUMBERS)) row[key] = amount(v[key], label);
+    for (const key of RANGES) row[key] = range(v[key]);
     row.name = String(v.name ?? '').trim().slice(0, 200) || [row.brand, row.material, row.color].filter(Boolean).join(' ');
     if (!row.name) throw new HttpError(400, 'Name oder Material fehlt');
     row.weight = amount(v.weight, 'Gewicht');

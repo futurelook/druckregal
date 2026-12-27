@@ -125,6 +125,11 @@ test('Spule: Details, Meter, Waage, Historie', async () => {
   const weighed = (await call('PATCH', `/api/spools/${made.id}`, { remaining: 550, tare: '200' })).body;
   assert.deepEqual([weighed.remaining, weighed.tare, weighed.location], [550, 200, 'AMS 2-1']);
   assert.equal((await call('PATCH', `/api/spools/${made.id}`, { bed_temp: 'heiß' })).status, 400);
+  const temp = async (value) => (await call('PATCH', `/api/spools/${made.id}`, { bed_temp: value })).body.bed_temp;
+  for (const text of ['65-75', '65 – 75 °C', '75 bis 65']) assert.equal(await temp(text), '65–75', text);
+  assert.equal((await call('PATCH', `/api/spools/${made.id}`, { notes: 'x' })).body.bed_temp, '65–75', 'bleibt beim Bearbeiten');
+  assert.deepEqual([await temp('70'), await temp('62,5'), await temp('70-70'), await temp('')], [70, 62.5, 70, null]);
+  for (const bad of ['-5', '60-', '60-70-80']) assert.equal((await call('PATCH', `/api/spools/${made.id}`, { bed_temp: bad })).status, 400, bad);
 });
 
 const parse = (text, size = 7) => {
