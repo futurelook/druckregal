@@ -361,7 +361,7 @@ export async function createApp({ libraryDir, dataDir, password = '', maxUploadM
       if (body.action === 'move' && typeof body.folder !== 'string') throw new HttpError(400, 'Ordner fehlt');
       const result = { done: 0, errors: [] };
       for (const id of new Set(body.ids)) {
-        let name = `Datei ${id}`;
+        let name = `#${id}`;
         try {
           const row = getFile(id);
           name = row.name;

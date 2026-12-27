@@ -1,8 +1,8 @@
 // Auswertung der Druck-Historie. Ohne DOM, damit die Tests sie prüfen können.
 
-export function periods(prints) {
+export function periods(prints, lastYear) {
   const years = [...new Set(prints.map((p) => p.date.slice(0, 4)))].sort().reverse();
-  return [{ value: 'last', label: 'Letzte 12 Monate' }, ...years.map((y) => ({ value: y, label: y }))];
+  return [{ value: 'last', label: lastYear }, ...years.map((y) => ({ value: y, label: y }))];
 }
 
 // Die zwölf Monate des Zeitraums als "2026-12"
@@ -25,11 +25,11 @@ export function summarize(prints) {
   };
 }
 
-export function groupBy(prints, key) {
+export function groupBy(prints, key, empty = '') {
   const groups = new Map();
   for (const p of prints) {
-    const name = p[key].trim() || 'ohne Angabe';
+    const name = p[key].trim() || empty;
     groups.set(name, [...(groups.get(name) ?? []), p]);
   }
-  return [...groups].map(([name, list]) => ({ name, ...summarize(list) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de'));
+  return [...groups].map(([name, list]) => ({ name, ...summarize(list) })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }

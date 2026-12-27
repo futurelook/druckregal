@@ -4,11 +4,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
+import { locale, t } from './i18n.js';
 
 export const VIEWABLE = new Set(['stl', 'obj', '3mf', 'gcode']);
 const material = () => new THREE.MeshStandardMaterial({ color: 0xe8710a, roughness: 0.6, metalness: 0.05 });
 
-export const offline = () => Object.assign(new Error('Keine Verbindung zum Server. Läuft Druckregal noch?'), { offline: true });
+export const offline = () => Object.assign(new Error(t('Keine Verbindung zum Server. Läuft Druckregal noch?')), { offline: true });
 
 function runWorker(script, file) {
   return new Promise((resolve, reject) => {
@@ -141,17 +142,17 @@ function layerControl(object, draw) {
   const bar = document.createElement('div');
   bar.className = 'layers';
   const slider = Object.assign(document.createElement('input'), { type: 'range', min: 1, max: layers.length, value: layers.length });
-  slider.setAttribute('aria-label', 'Schicht');
+  slider.setAttribute('aria-label', t('Schicht'));
   const single = Object.assign(document.createElement('input'), { type: 'checkbox' });
   const singleLabel = document.createElement('label');
-  singleLabel.append(single, ' nur diese');
+  singleLabel.append(single, t(' nur diese'));
   const text = document.createElement('span');
   const update = () => {
     const n = Number(slider.value);
     const start = single.checked ? layers[n - 1].start * 2 : 0;
     const end = n < layers.length ? layers[n].start * 2 : total;
     object.geometry.setDrawRange(start, end - start);
-    text.textContent = `Schicht ${n} / ${layers.length} · ${layers[n - 1].z.toLocaleString('de-DE', { maximumFractionDigits: 2 })} mm`;
+    text.textContent = t`Schicht ${n} / ${layers.length} · ${layers[n - 1].z.toLocaleString(locale, { maximumFractionDigits: 2 })} mm`;
     draw();
   };
   slider.addEventListener('input', update);
@@ -174,11 +175,11 @@ export function showViewer(container, object) {
 
   const dims = document.createElement('span');
   dims.className = 'dims';
-  const mm = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+  const mm = (v) => v.toLocaleString(locale, { maximumFractionDigits: 1 });
   dims.textContent = `${mm(size.x)} × ${mm(size.z)} × ${mm(size.y)} mm`;
   container.replaceChildren(renderer.domElement, dims);
   if (object.userData.layers) {
-    dims.textContent = `ca. ${dims.textContent} mit Stützen und Rand`;
+    dims.textContent = t`ca. ${dims.textContent} mit Stützen und Rand`;
     container.append(layerControl(object, draw));
   }
   draw();

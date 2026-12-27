@@ -1,16 +1,16 @@
 services:
   druckregal:
-    image: ghcr.io/futurelook/druckregal:latest   # selbst bauen: durch "build: ." ersetzen
+    image: ghcr.io/futurelook/druckregal:latest   # to build it yourself, use "build: ." instead
     container_name: druckregal
     restart: unless-stopped
     ports:
       - "8080:8080"
-    # Muss Schreibrechte auf beide Ordner haben (ggf. an die eigene UID:GID anpassen)
+    # Needs write access to both folders (set your own UID:GID if necessary)
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
-      APP_PASSWORD: "${APP_PASSWORD:-}"   # leer = ohne Anmeldung
+      APP_PASSWORD: "${APP_PASSWORD:-}"   # empty = no login
       SCAN_MINUTES: "10"
-      TZ: Europe/Berlin
+      TZ: "${TZ:-Europe/Berlin}"
     volumes:
-      - ${LIBRARY_PATH:-./library}:/library   # deine 3D-Dateien
-      - ${DATA_PATH:-./data}:/data            # Datenbank, Vorschaubilder, Fotos
+      - ${LIBRARY_PATH:-./library}:/library   # your 3D files
+      - ${DATA_PATH:-./data}:/data            # database, thumbnails, photos

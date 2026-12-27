@@ -117,6 +117,8 @@ form.print { margin-top: .6rem; }
 .update-bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: center; padding: .5rem 1rem; background: var(--panel); border-bottom: 1px solid var(--accent); }
 .release-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 footer { text-align: center; padding: 1rem; }
+footer { display: flex; justify-content: center; align-items: center; gap: .6rem; }
+footer select { width: auto; font-size: .85rem; color: var(--muted); }
 footer button { border: 0; background: none; color: var(--muted); font-size: .85rem; }
 .notice { border: 1px solid var(--accent); border-radius: 8px; padding: .6rem .8rem; margin-bottom: .8rem; }
 #spools .chart { margin-top: .8rem; }

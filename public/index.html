@@ -18,7 +18,7 @@
       <button id="tab-queue" class="tab">Warteschlange</button>
       <button id="tab-history" class="tab">Druck-Historie</button>
       <button id="tab-spools" class="tab">Filament</button>
-      <button id="tab-printers" class="tab">Drucker</button>
+      <button id="tab-printers" class="tab" data-key="Reiter Drucker">Drucker</button>
       <button id="tab-backup" class="tab">Backup</button>
     </nav>
     <input id="search" type="search" placeholder="Suchen: Name, Ordner, Tag, Notiz …">
@@ -102,13 +102,20 @@
     <section id="update"></section>
   </main>
 
-  <footer><button id="open-update">Version und Updates</button></footer>
+  <footer>
+    <button id="open-update">Version und Updates</button>
+    <select id="lang" aria-label="Sprache / Language">
+      <option value="de">Deutsch</option>
+      <option value="en">English</option>
+    </select>
+  </footer>
 
   <dialog id="detail"></dialog>
   <div id="label" class="label"></div>
   <div id="drop" hidden>Dateien hier ablegen</div>
   <div id="toast" role="status" hidden></div>
 
+  <script type="module" src="/i18n.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

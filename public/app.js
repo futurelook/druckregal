@@ -1,9 +1,10 @@
 import { cleanBase, isLocal, qrSvg, spoolLink } from './label.js';
+import { lang, locale, t, tr } from './i18n.js';
 import { groupBy, monthsOf, periods, summarize } from './stats.js';
 import { VIEWABLE, loadModel, offline, renderThumbnail, showViewer } from './viewer.js';
 
 const $ = (sel) => document.querySelector(sel);
-const RESULTS = { offen: 'Läuft / offen', ok: 'Gelungen', teilweise: 'Teilweise', fehler: 'Fehldruck' };
+const RESULTS = { offen: t('Läuft / offen'), ok: t('Gelungen'), teilweise: t('Teilweise'), fehler: t('Fehldruck') };
 const MAX_AUTO_THUMB = 60 * 1024 * 1024;
 
 // Kleiner DOM-Helfer. Texte landen immer als Text, nie als HTML.
@@ -24,7 +25,7 @@ async function api(url, { method = 'GET', json, body, type } = {}) {
   if (type) headers['content-type'] = type;
   const res = await fetch(url, { method, headers, body }).catch(() => { throw offline(); });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error ?? `Fehler ${res.status}`);
+  if (!res.ok) throw new Error(tr(data.error) ?? t`Fehler ${res.status}`);
   return data;
 }
 
@@ -45,11 +46,13 @@ const report = (err) => toast(err.message);
 
 const size = (bytes) => (bytes < 1024 * 1024
   ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-  : `${(bytes / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} MB`);
-const day = (iso) => new Date(`${iso}T00:00`).toLocaleDateString('de-DE');
-const num = (v, digits = 1) => v.toLocaleString('de-DE', { maximumFractionDigits: digits });
-const euro = (v) => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-const weight = (m) => (m?.grams == null ? '' : `${m.approx ? 'ca. ' : ''}${num(m.grams)} g`);
+  : `${(bytes / 1024 / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`);
+const day = (iso) => new Date(`${iso}T00:00`).toLocaleDateString(locale);
+const num = (v, digits = 1) => v.toLocaleString(locale, { maximumFractionDigits: digits });
+const euro = (v) => v.toLocaleString(locale, { style: 'currency', currency: 'EUR' });
+const weight = (m) => (m?.grams == null ? '' : `${m.approx ? t('ca. ') : ''}${num(m.grams)} g`);
+const nFiles = (n) => (n === 1 ? t`${n} Datei` : t`${n} Dateien`);
+const nPrints = (n) => (n === 1 ? t`${n} Druck` : t`${n} Drucke`);
 const duration = (min) => (min == null ? '' : `${Math.floor(min / 60)} h ${min % 60} min`);
 
 /* ---------- Übersicht ---------- */
@@ -66,11 +69,11 @@ function fill(select, first, values) {
 
 async function loadMeta() {
   meta = await api('/api/meta');
-  fill($('#f-folder'), 'Alle Ordner', meta.folders);
+  fill($('#f-folder'), t('Alle Ordner'), meta.folders);
   updateFolderButtons();
-  $('#open-trash').textContent = meta.trash ? `Papierkorb (${meta.trash})` : 'Papierkorb';
-  fill($('#f-type'), 'Alle Typen', meta.types);
-  if (!meta.tags.some((t) => t.tag === activeTag)) activeTag = '';
+  $('#open-trash').textContent = meta.trash ? t`Papierkorb (${meta.trash})` : t('Papierkorb');
+  fill($('#f-type'), t('Alle Typen'), meta.types);
+  if (!meta.tags.some(({ tag }) => tag === activeTag)) activeTag = '';
   $('#tags').replaceChildren(...meta.tags.map(({ tag, count }) => el('button', {
     className: tag === activeTag ? 'chip active' : 'chip',
     onclick: () => { activeTag = activeTag === tag ? '' : tag; refresh(); },
@@ -102,10 +105,10 @@ async function loadFiles() {
   }
   const projects = [...shown.values()].filter((f) => f.project_id).length;
   $('#count').textContent = files.length
-    ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'}${projects ? `, davon ${projects} ${projects === 1 ? 'Projekt' : 'Projekte'} gebündelt` : ''}`
+    ? nFiles(files.length) + (!projects ? '' : projects === 1 ? t`, davon ${projects} Projekt gebündelt` : t`, davon ${projects} Projekte gebündelt`)
     : $('#f-folder').value && !$('#search').value && !$('#f-status').value && !$('#f-type').value && !activeTag
-      ? 'Dieser Ordner ist leer. Dateien ins Fenster ziehen, sie landen dann hier.'
-      : 'Keine Dateien gefunden. Dateien ins Fenster ziehen oder in den Bibliotheksordner legen und „Neu einlesen“.';
+      ? t('Dieser Ordner ist leer. Dateien ins Fenster ziehen, sie landen dann hier.')
+      : t('Keine Dateien gefunden. Dateien ins Fenster ziehen oder in den Bibliotheksordner legen und „Neu einlesen“.');
   // Nur Sichtbares bleibt ausgewählt, damit keine Aktion versteckte Dateien trifft.
   cards = shown;
   for (const key of selected) if (!shown.has(key)) selected.delete(key);
@@ -128,7 +131,7 @@ function setSelecting(on) {
 }
 
 function updateSelection() {
-  $('#select').textContent = selecting ? 'Auswahl beenden' : 'Auswählen';
+  $('#select').textContent = selecting ? t('Auswahl beenden') : t('Auswählen');
   $('#bulk').hidden = !selecting;
   for (const node of $('#grid').children) {
     const on = selected.has(node.dataset.key);
@@ -139,7 +142,7 @@ function updateSelection() {
   if (!selecting) return;
   if (!$('#bulk').children.length) buildBulk();
   const n = selectedFiles().length;
-  $('#bulk-count').textContent = n ? `${n} ${n === 1 ? 'Datei' : 'Dateien'} ausgewählt` : 'Karten anklicken, um sie auszuwählen';
+  $('#bulk-count').textContent = n ? t`${nFiles(n)} ausgewählt` : t('Karten anklicken, um sie auszuwählen');
   $('#bulk').querySelectorAll('[data-bulk]').forEach((b) => { b.disabled = !n; });
 }
 
@@ -152,8 +155,8 @@ function buildBulk() {
       if (json.action !== 'tag' && json.action !== 'untag' && !errors.length) setSelecting(false);
       await loadMeta();
       await loadFiles();
-      const text = { move: 'verschoben', tag: 'mit Tag versehen', untag: 'Tag entfernt', delete: 'gelöscht', queue: 'eingereiht' }[json.action];
-      toast([`${done} ${done === 1 ? 'Datei' : 'Dateien'} ${text}`, ...errors.slice(0, 3), errors.length > 3 && `und ${errors.length - 3} weitere Fehler`]
+      const text = { move: t('verschoben'), tag: t('mit Tag versehen'), untag: t('Tag entfernt'), delete: t('gelöscht'), queue: t('eingereiht') }[json.action];
+      toast([`${nFiles(done)} ${text}`, ...errors.slice(0, 3), errors.length > 3 && t`und ${errors.length - 3} weitere Fehler`]
         .filter(Boolean).join(' | '));
     } catch (err) { report(err); }
   };
@@ -162,17 +165,17 @@ function buildBulk() {
       field(label, input),
       el('div', { className: 'actions' },
         buttons.map(([text, act], i) => el('button', i ? { type: 'button', onclick: act } : { className: 'primary' }, text)),
-        el('button', { type: 'button', onclick: () => formBox.replaceChildren() }, 'Abbrechen'))));
+        el('button', { type: 'button', onclick: () => formBox.replaceChildren() }, t('Abbrechen')))));
     input.focus();
   };
   const move = () => {
-    const folder = el('select', {}, el('option', { value: '' }, 'Hauptordner'), meta.folders.map((f) => el('option', { value: f }, f)));
-    ask('Verschieben nach', folder, [['Verschieben', () => run({ action: 'move', folder: folder.value })]]);
+    const folder = el('select', {}, el('option', { value: '' }, t('Hauptordner')), meta.folders.map((f) => el('option', { value: f }, f)));
+    ask(t('Verschieben nach'), folder, [[t('Verschieben'), () => run({ action: 'move', folder: folder.value })]]);
   };
   const tag = () => {
-    const tags = el('input', { placeholder: 'mit Komma trennen', required: true });
+    const tags = el('input', { placeholder: t('mit Komma trennen'), required: true });
     const act = (action) => () => run({ action, tags: tags.value.split(',') });
-    ask('Tags', tags, [['Hinzufügen', act('tag')], ['Entfernen', act('untag')]]);
+    ask('Tags', tags, [[t('Hinzufügen'), act('tag')], [t('Entfernen'), act('untag')]]);
   };
   // Von einem Projekt nur die druckfertigen Dateien einreihen, nicht auch noch das STL dazu.
   const enqueue = () => run({ action: 'queue' }, [...selected].flatMap((key) => {
@@ -182,8 +185,8 @@ function buildBulk() {
   }));
   const remove = () => {
     const files = selectedFiles();
-    const names = files.slice(0, 8).map((f) => `• ${f.name}`).join('\n') + (files.length > 8 ? `\n… und ${files.length - 8} weitere` : '');
-    if (confirm(`${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} löschen?\n\n${names}\n\n${files.some((f) => f.missing) ? 'Einträge ohne vorhandene Datei werden samt Druck-Historie endgültig entfernt.' : 'Du kannst sie aus dem Papierkorb zurückholen.'}`)) run({ action: 'delete' });
+    const names = files.slice(0, 8).map((f) => `• ${f.name}`).join('\n') + (files.length > 8 ? `\n${t`… und ${files.length - 8} weitere`}` : '');
+    if (confirm(`${t`${nFiles(files.length)} löschen?`}\n\n${names}\n\n${files.some((f) => f.missing) ? t('Einträge ohne vorhandene Datei werden samt Druck-Historie endgültig entfernt.') : t('Du kannst sie aus dem Papierkorb zurückholen.')}`)) run({ action: 'delete' });
   };
   const button = (text, onclick, className = '') => el('button', { onclick, className, 'data-bulk': '' }, text);
   $('#bulk').replaceChildren(
@@ -194,8 +197,8 @@ function buildBulk() {
         selected.clear();
         if (!all) for (const key of cards.keys()) selected.add(key);
         updateSelection();
-      } }, 'Alle / keine'),
-      button('Verschieben', move), button('Tags', tag), button('In Warteschlange', enqueue), button('Löschen', remove, 'danger')),
+      } }, t('Alle / keine')),
+      button(t('Verschieben'), move), button('Tags', tag), button(t('In Warteschlange'), enqueue), button(t('Löschen'), remove, 'danger')),
     formBox);
 }
 
@@ -212,10 +215,10 @@ function card(file) {
     preview,
     el('div', { className: 'info' },
       el('strong', { title: file.project_name ?? file.name }, file.project_name ?? file.name),
-      file.project_id && el('small', {}, `Projekt · ${[...new Set(file.project_exts)].join(', ').toUpperCase()}`),
+      file.project_id && el('small', {}, t`Projekt · ${[...new Set(file.project_exts)].join(', ').toUpperCase()}`),
       (file.meta?.minutes || file.meta?.grams) && el('small', {}, [duration(file.meta.minutes), weight(file.meta)].filter(Boolean).join(' · ')),
-      el('small', {}, [file.folder, size(file.size), file.prints ? `${file.prints}× gedruckt` : ''].filter(Boolean).join(' · ')),
-      el('div', { className: 'chips' }, file.tags.map((t) => el('span', { className: 'chip' }, t))),
+      el('small', {}, [file.folder, size(file.size), file.prints ? t`${file.prints}× gedruckt` : ''].filter(Boolean).join(' · ')),
+      el('div', { className: 'chips' }, file.tags.map((tag) => el('span', { className: 'chip' }, tag))),
     ));
   if (file.thumb) preview.append(thumbImg(file));
   else {
@@ -246,12 +249,12 @@ const thumbObserver = new IntersectionObserver((entries) => {
       } catch (err) {
         if (err.offline) {
           // nicht als defekt merken: nach dem Neuladen klappt es wieder
-          target.replaceChildren(el('span', { className: 'muted' }, 'Keine Verbindung'));
+          target.replaceChildren(el('span', { className: 'muted' }, t('Keine Verbindung')));
           report(err);
           return;
         }
         thumbFailed.add(file.id);
-        console.warn(`Keine Vorschau für ${file.name}: ${err.message}`);
+        console.warn(t`Keine Vorschau für ${file.name}: ${err.message}`);
       }
     });
   }
@@ -288,20 +291,20 @@ async function openDetail(id, queued = null) {
     try {
       await api(`/api/trash/${file.id}/restore`, { method: 'POST' });
       await openDetail(file.id);
-      toast('Zurückgeholt');
+      toast(t('Zurückgeholt'));
     } catch (err) { report(err); }
   };
   const dialog = $('#detail');
   dialog.replaceChildren(
     el('div', { className: 'dialog-head' },
       el('div', {}, el('h2', {}, file.name),
-        el('div', { className: 'muted' }, `${file.folder || 'Hauptordner'} · ${size(file.size)}${file.trashed ? ' · im Papierkorb' : file.missing ? ' · Datei fehlt!' : ''}`),
+        el('div', { className: 'muted' }, `${file.folder || t('Hauptordner')} · ${size(file.size)}${file.trashed ? t(' · im Papierkorb') : file.missing ? t(' · Datei fehlt!') : ''}`),
         originLine(file.origin),
         file.meta && el('div', { className: 'meta' }, metaText(file.meta))),
-      el('button', { onclick: () => dialog.close() }, 'Schließen')),
+      el('button', { onclick: () => dialog.close() }, t('Schließen'))),
     el('div', { className: 'dialog-body' },
       el('div', {}, file.trashed && el('div', { className: 'notice' },
-        el('p', {}, 'Diese Datei liegt im Papierkorb.'), el('button', { onclick: restoreFile }, 'Zurückholen')),
+        el('p', {}, t('Diese Datei liegt im Papierkorb.')), el('button', { onclick: restoreFile }, t('Zurückholen'))),
       viewer, !file.trashed && [projectSection(file), fileForm(file)]),
       el('div', {}, sendBox, printSection(file))),
   );
@@ -312,28 +315,28 @@ async function openDetail(id, queued = null) {
 }
 
 function originLine(o) {
-  const parts = [o.creator && `von ${o.creator}`, o.license && `Lizenz: ${o.license}`].filter(Boolean).join(' · ');
+  const parts = [o.creator && t`von ${o.creator}`, o.license && t`Lizenz: ${o.license}`].filter(Boolean).join(' · ');
   return (parts || o.url) && el('div', { className: 'muted' }, parts, parts && o.url ? ' · ' : '',
-    o.url && el('a', { href: o.url, target: '_blank', rel: 'noopener noreferrer' }, `Quelle: ${new URL(o.url).hostname}`));
+    o.url && el('a', { href: o.url, target: '_blank', rel: 'noopener noreferrer' }, t`Quelle: ${new URL(o.url).hostname}`));
 }
 
 async function showPreview(viewer, file) {
   const fallback = (text) => viewer.replaceChildren(file.thumb ? thumbImg(file) : el('span', { className: 'muted' }, text));
-  if (file.missing || !VIEWABLE.has(file.ext)) return fallback('Für diesen Dateityp gibt es keine 3D-Ansicht.');
-  viewer.replaceChildren(el('span', { className: 'muted' }, 'Lade Modell …'));
+  if (file.missing || !VIEWABLE.has(file.ext)) return fallback(t('Für diesen Dateityp gibt es keine 3D-Ansicht.'));
+  viewer.replaceChildren(el('span', { className: 'muted' }, t('Lade Modell …')));
   try {
     const object = await loadModel(file);
     if (!file.thumb) await saveThumb(file, object).catch((err) => console.warn(err.message));
     if (!viewer.isConnected) return;
     disposeViewer = showViewer(viewer, object);
   } catch (err) {
-    fallback(`Keine 3D-Ansicht: ${err.message}`);
+    fallback(t`Keine 3D-Ansicht: ${tr(err.message)}`);
   }
 }
 
 const metaText = (m) => [
-  m.minutes != null && `Druckzeit ${duration(m.minutes)}`, m.grams != null && `Filament ${weight(m)}`,
-  m.layer && `Schicht ${num(m.layer, 2)} mm`, m.materials.join(', '),
+  m.minutes != null && t`Druckzeit ${duration(m.minutes)}`, m.grams != null && `Filament ${weight(m)}`,
+  m.layer && t`Schicht ${num(m.layer, 2)} mm`, m.materials.join(', '),
 ].filter(Boolean).join(' · ');
 
 function projectSection(file) {
@@ -345,40 +348,40 @@ function projectSection(file) {
   const choose = async () => {
     const members = new Set(file.project?.files.map((f) => f.id) ?? [file.id]);
     const others = (await api('/api/files?sort=name')).filter((f) => !members.has(f.id));
-    if (!others.length) return toast('Keine weiteren Dateien vorhanden');
+    if (!others.length) return toast(t('Keine weiteren Dateien vorhanden'));
     const select = el('select', {}, others.map((f) => el('option', { value: f.id }, f.folder ? `${f.name} (${f.folder})` : f.name)));
     picker.replaceChildren(el('form', { onsubmit: (e) => { e.preventDefault(); join(select.value); } },
-      field('Datei dazunehmen', select),
-      el('div', { className: 'actions' }, el('button', { className: 'primary' }, 'Bündeln'),
-        el('button', { type: 'button', onclick: () => picker.replaceChildren() }, 'Abbrechen'))));
+      field(t('Datei dazunehmen'), select),
+      el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Bündeln')),
+        el('button', { type: 'button', onclick: () => picker.replaceChildren() }, t('Abbrechen')))));
   };
   const rename = () => {
     const name = el('input', { value: file.project.name, required: true });
     picker.replaceChildren(el('form', {
       onsubmit: (e) => { e.preventDefault(); act(`/api/projects/${file.project.id}`, { method: 'PATCH', json: { name: name.value } })(); },
-    }, field('Projektname', name), el('div', { className: 'actions' }, el('button', { className: 'primary' }, 'Speichern'),
-      el('button', { type: 'button', onclick: () => picker.replaceChildren() }, 'Abbrechen'))));
+    }, field(t('Projektname'), name), el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Speichern')),
+      el('button', { type: 'button', onclick: () => picker.replaceChildren() }, t('Abbrechen')))));
   };
   return el('div', {},
-    el('h3', {}, file.project ? `Projekt: ${file.project.name}` : 'Projekt'),
+    el('h3', {}, file.project ? t`Projekt: ${file.project.name}` : t('Projekt')),
     file.project
       ? el('div', { className: 'files' }, file.project.files.map((f) => el('button', {
         className: f.id === file.id ? 'active' : '', onclick: () => openDetail(f.id).catch(report),
       }, f.name)))
-      : el('p', { className: 'muted' }, 'Bündle STL, 3MF und G-Code desselben Modells zu einem Eintrag mit gemeinsamer Druck-Historie.'),
-    file.suggestions.length > 0 && el('div', { className: 'files' }, el('span', { className: 'muted' }, 'Passt vielleicht dazu:'),
+      : el('p', { className: 'muted' }, t('Bündle STL, 3MF und G-Code desselben Modells zu einem Eintrag mit gemeinsamer Druck-Historie.')),
+    file.suggestions.length > 0 && el('div', { className: 'files' }, el('span', { className: 'muted' }, t('Passt vielleicht dazu:')),
       file.suggestions.map((f) => el('button', { title: f.folder, onclick: () => join(f.id) }, `+ ${f.name}`))),
     el('div', { className: 'actions' },
-      el('button', { onclick: () => choose().catch(report) }, 'Datei dazunehmen'),
-      file.project && el('button', { onclick: rename }, 'Projekt umbenennen'),
-      file.project && el('button', { onclick: act(`/api/files/${file.id}/project`, { method: 'DELETE' }) }, 'Diese Datei herausnehmen')),
+      el('button', { onclick: () => choose().catch(report) }, t('Datei dazunehmen')),
+      file.project && el('button', { onclick: rename }, t('Projekt umbenennen')),
+      file.project && el('button', { onclick: act(`/api/files/${file.id}/project`, { method: 'DELETE' }) }, t('Diese Datei herausnehmen'))),
     picker);
 }
 
-const spoolLabel = (s) => `${s.name} #${s.id} (${[s.location, `noch ${num(s.remaining, 0)} g`].filter(Boolean).join(', ')})`;
+const spoolLabel = (s) => `${s.name} #${s.id} (${[s.location, t`noch ${num(s.remaining, 0)} g`].filter(Boolean).join(', ')})`;
 function spoolSelect(spools, current) {
   const usable = spools.filter((s) => !s.archived || s.id === current);
-  const select = el('select', {}, el('option', { value: '' }, 'keine Angabe'),
+  const select = el('select', {}, el('option', { value: '' }, t('keine Angabe')),
     usable.map((s) => el('option', { value: s.id }, spoolLabel(s))));
   select.value = current ?? '';
   return select;
@@ -388,15 +391,15 @@ const field = (label, input) => el('label', {}, label, input);
 
 function fileForm(file) {
   const name = el('input', { value: file.name, required: true });
-  const folder = el('input', { value: file.folder, placeholder: 'z. B. Haushalt/Küche', list: 'dl-folders' });
-  const tags = el('input', { value: file.tags.join(', '), placeholder: 'mit Komma trennen' });
+  const folder = el('input', { value: file.folder, placeholder: t('z. B. Haushalt/Küche'), list: 'dl-folders' });
+  const tags = el('input', { value: file.tags.join(', '), placeholder: t('mit Komma trennen') });
   const notes = el('textarea', { value: file.notes, rows: 3 });
   // Was die App selbst gefunden hat, steht nur als Vorschlag im Feld.
   const found = (key) => (file[key] ? '' : file.origin[key]);
   const origin = {
     url: el('input', { value: file.url, placeholder: found('url') || 'https://…' }),
     creator: el('input', { value: file.creator, placeholder: found('creator') }),
-    license: el('input', { value: file.license, placeholder: found('license') || 'z. B. CC BY-NC', list: 'dl-licenses' }),
+    license: el('input', { value: file.license, placeholder: found('license') || t('z. B. CC BY-NC'), list: 'dl-licenses' }),
   };
   const save = async (event) => {
     event.preventDefault();
@@ -411,31 +414,31 @@ function fileForm(file) {
       await api(`/api/files/${file.id}`, { method: 'PATCH', json });
       await loadMeta();
       await openDetail(file.id);
-      toast('Gespeichert');
+      toast(t('Gespeichert'));
     } catch (err) { report(err); }
   };
   const remove = async () => {
     if (!confirm(file.missing
-      ? `Den Eintrag „${file.name}“ samt Druck-Historie endgültig entfernen? Die Datei selbst fehlt bereits.`
-      : `„${file.name}“ in den Papierkorb legen? Du kannst die Datei dort zurückholen.`)) return;
+      ? t`Den Eintrag „${file.name}“ samt Druck-Historie endgültig entfernen? Die Datei selbst fehlt bereits.`
+      : t`„${file.name}“ in den Papierkorb legen? Du kannst die Datei dort zurückholen.`)) return;
     try {
       await api(`/api/files/${file.id}`, { method: 'DELETE' });
       $('#detail').close();
     } catch (err) { report(err); }
   };
   return el('form', { onsubmit: save },
-    el('h3', {}, 'Datei'),
-    el('div', { className: 'row' }, field('Name', name), field('Ordner', folder)),
+    el('h3', {}, t('Datei')),
+    el('div', { className: 'row' }, field('Name', name), field(t('Ordner'), folder)),
     field('Tags', tags),
-    field('Notizen', notes),
-    field('Link zum Modell', origin.url),
-    el('div', { className: 'row' }, field('Ersteller', origin.creator), field('Lizenz', origin.license)),
-    datalist('dl-licenses', [...new Set([...meta.licenses, 'CC0', 'CC BY', 'CC BY-SA', 'CC BY-NC', 'CC BY-NC-SA', 'CC BY-ND', 'CC BY-NC-ND', 'Eigenes Modell'])]),
+    field(t('Notizen'), notes),
+    field(t('Link zum Modell'), origin.url),
+    el('div', { className: 'row' }, field(t('Ersteller'), origin.creator), field(t('Lizenz'), origin.license)),
+    datalist('dl-licenses', [...new Set([...meta.licenses, 'CC0', 'CC BY', 'CC BY-SA', 'CC BY-NC', 'CC BY-NC-SA', 'CC BY-ND', 'CC BY-NC-ND', t('Eigenes Modell')])]),
     datalist('dl-folders', meta.folders),
     el('div', { className: 'actions' },
-      el('button', { className: 'primary' }, 'Speichern'),
-      !file.missing && el('a', { className: 'button', href: `/api/files/${file.id}/raw` }, 'Herunterladen'),
-      el('button', { type: 'button', className: 'danger', onclick: remove }, 'Löschen')));
+      el('button', { className: 'primary' }, t('Speichern')),
+      !file.missing && el('a', { className: 'button', href: `/api/files/${file.id}/raw` }, t('Herunterladen')),
+      el('button', { type: 'button', className: 'danger', onclick: remove }, t('Löschen'))));
 }
 
 const datalist = (id, values) => el('datalist', { id }, values.map((v) => el('option', { value: v })));
@@ -453,14 +456,14 @@ function printSection(file) {
   const enqueue = async () => {
     try {
       const { errors } = await api('/api/files/bulk', { method: 'POST', json: { action: 'queue', ids: [file.id] } });
-      toast(errors[0] ?? 'In die Warteschlange aufgenommen');
+      toast(errors[0] ?? t('In die Warteschlange aufgenommen'));
     } catch (err) { report(err); }
   };
   return [
-    el('h3', {}, `Drucke (${file.prints.length})`),
+    el('h3', {}, t`Drucke (${file.prints.length})`),
     el('div', { className: 'actions' },
-      el('button', { onclick: () => edit(null) }, 'Druck eintragen'),
-      !file.trashed && el('button', { onclick: enqueue }, 'In die Warteschlange')),
+      el('button', { onclick: () => edit(null) }, t('Druck eintragen')),
+      !file.trashed && el('button', { onclick: enqueue }, t('In die Warteschlange'))),
     formBox,
     el('div', { className: 'prints' }, file.prints.map((p) => printCard(p, {
       edit, changed, title: file.project && el('div', { className: 'muted' }, p.file_name),
@@ -489,7 +492,7 @@ function printForm(file, print, spools, cancel) {
     color: el('input', { value: last.color ?? '' }),
     grams: el('input', { type: 'number', min: 0, step: 'any', value: print?.grams ?? (print ? '' : sliced.grams ?? '') }),
     minutes: el('input', { type: 'number', min: 0, value: print?.minutes ?? (print ? '' : sliced.minutes ?? '') }),
-    settings: el('textarea', { rows: 2, value: print?.settings ?? (last.settings || layer), placeholder: '0,2 mm, 15 % Infill, Stützen …' }),
+    settings: el('textarea', { rows: 2, value: print?.settings ?? (last.settings || layer), placeholder: t('0,2 mm, 15 % Infill, Stützen …') }),
     notes: el('textarea', { rows: 2, value: print?.notes ?? '' }),
     spool_id: spool,
   };
@@ -505,17 +508,17 @@ function printForm(file, print, spools, cancel) {
     } catch (err) { report(err); }
   };
   return el('form', { onsubmit: submit, className: 'print' },
-    el('div', { className: 'row' }, field('Datum', inputs.date), field('Ergebnis', inputs.result), field('Drucker', inputs.printer)),
-    field('Spule', spool),
-    el('div', { className: 'row' }, field('Material', inputs.material), field('Farbe', inputs.color),
-      field('Verbrauch (g)', inputs.grams), field('Dauer (min)', inputs.minutes)),
-    field('Einstellungen', inputs.settings),
-    field('Notizen', inputs.notes),
+    el('div', { className: 'row' }, field(t('Datum'), inputs.date), field(t('Ergebnis'), inputs.result), field(t('Drucker'), inputs.printer)),
+    field(t('Spule'), spool),
+    el('div', { className: 'row' }, field('Material', inputs.material), field(t('Farbe'), inputs.color),
+      field(t('Verbrauch (g)'), inputs.grams), field(t('Dauer (min)'), inputs.minutes)),
+    field(t('Einstellungen'), inputs.settings),
+    field(t('Notizen'), inputs.notes),
     datalist('dl-printers', meta.printers),
     datalist('dl-materials', meta.materials),
     el('div', { className: 'actions' },
-      el('button', { className: 'primary' }, 'Speichern'),
-      el('button', { type: 'button', onclick: cancel }, 'Abbrechen')));
+      el('button', { className: 'primary' }, t('Speichern')),
+      el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
 
 function printCard(p, { edit, changed, title }) {
@@ -528,12 +531,12 @@ function printCard(p, { edit, changed, title }) {
     changed();
   };
   const removePhoto = (id) => async () => {
-    if (!confirm('Foto endgültig löschen?')) return;
+    if (!confirm(t('Foto endgültig löschen?'))) return;
     await api(`/api/photos/${id}`, { method: 'DELETE' }).catch(report);
     changed();
   };
   const removePrint = async () => {
-    if (!confirm(`Druck vom ${day(p.date)} samt Fotos endgültig löschen?`)) return;
+    if (!confirm(t`Druck vom ${day(p.date)} samt Fotos endgültig löschen?`)) return;
     await api(`/api/prints/${p.id}`, { method: 'DELETE' }).catch(report);
     changed();
   };
@@ -544,41 +547,41 @@ function printCard(p, { edit, changed, title }) {
       el('span', { className: `result-${p.result}` }, RESULTS[p.result])),
     el('div', { className: 'muted' },
       [p.printer, p.material, p.color, p.grams != null ? `${num(p.grams)} g` : '', duration(p.minutes),
-        p.spool_name && `Spule: ${p.spool_name}`, p.cost != null && euro(p.cost)].filter(Boolean).join(' · ')),
+        p.spool_name && t`Spule: ${p.spool_name}`, p.cost != null && euro(p.cost)].filter(Boolean).join(' · ')),
     p.settings && el('p', {}, p.settings),
     p.notes && el('p', {}, p.notes),
     el('div', { className: 'photos' }, p.photos.map((id) => el('figure', {},
-      el('a', { href: `/api/photos/${id}`, target: '_blank' }, el('img', { src: `/api/photos/${id}`, alt: 'Druckfoto' })),
-      edit && el('button', { title: 'Foto löschen', onclick: removePhoto(id) }, '×')))),
+      el('a', { href: `/api/photos/${id}`, target: '_blank' }, el('img', { src: `/api/photos/${id}`, alt: t('Druckfoto') })),
+      edit && el('button', { title: t('Foto löschen'), onclick: removePhoto(id) }, '×')))),
     edit && el('div', { className: 'actions' },
-      el('label', { className: 'button' }, 'Foto hinzufügen',
+      el('label', { className: 'button' }, t('Foto hinzufügen'),
         el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: addPhotos })),
-      el('button', { onclick: () => edit(p) }, 'Bearbeiten'),
-      el('button', { className: 'danger', onclick: removePrint }, 'Löschen')));
+      el('button', { onclick: () => edit(p) }, t('Bearbeiten')),
+      el('button', { className: 'danger', onclick: removePrint }, t('Löschen'))));
 }
 
 /* ---------- Drucker ---------- */
 
 const PRINTER_TYPES = { bambu: 'Bambu Lab', klipper: 'Klipper (Moonraker)', octoprint: 'OctoPrint' };
-const STATES = { idle: 'Bereit', printing: 'Druckt', paused: 'Pausiert', error: 'Störung', offline: 'Nicht erreichbar' };
+const STATES = { idle: t('Bereit'), printing: t('Druckt'), paused: t('Pausiert'), error: t('Störung'), offline: t('Nicht erreichbar') };
 
 async function fillSendBox(target, file, queued) {
   if (file.missing || !['gcode', '3mf'].includes(file.ext)) return;
   const wanted = (p) => (file.ext === '3mf' ? p.type === 'bambu' : p.type !== 'bambu');
   const printers = (await api('/api/printers')).filter(wanted);
   if (!printers.length) return;
-  const heading = el('h3', {}, 'An Drucker senden');
+  const heading = el('h3', {}, t('An Drucker senden'));
   const spools = await api('/api/spools');
   const plates = file.ext === '3mf' ? await api(`/api/files/${file.id}/plates`) : [];
   if (file.ext === '3mf' && !plates.length) {
     target.replaceChildren(heading, el('p', { className: 'muted' },
-      'Diese 3MF ist noch nicht gesliced. In Bambu Studio oder OrcaSlicer die Platte slicen und als „geslicte Datei“ exportieren.'));
+      t('Diese 3MF ist noch nicht gesliced. In Bambu Studio oder OrcaSlicer die Platte slicen und als „geslicte Datei“ exportieren.')));
     return;
   }
 
   const printer = el('select', {}, printers.map((p) => el('option', { value: p.id }, p.name)));
-  const plate = el('select', {}, plates.map((n) => el('option', { value: n }, `Platte ${n}`)));
-  const ams = el('input', { placeholder: 'leer = externe Spule, sonst z. B. 1 oder 1, 3' });
+  const plate = el('select', {}, plates.map((n) => el('option', { value: n }, t`Platte ${n}`)));
+  const ams = el('input', { placeholder: t('leer = externe Spule, sonst z. B. 1 oder 1, 3') });
   const spool = spoolSelect(spools);
   const warning = el('p', { className: 'warn', hidden: true });
   const check = () => {
@@ -586,7 +589,7 @@ async function fillSendBox(target, file, queued) {
     const need = (file.meta?.plates?.find((p) => p.plate === Number(plate.value)) ?? file.meta)?.grams;
     const short = s && need != null && need > s.remaining;
     warning.hidden = !short;
-    warning.textContent = short ? `Achtung: Der Druck braucht etwa ${num(need)} g, auf der Spule sind noch ${num(s.remaining, 0)} g.` : '';
+    warning.textContent = short ? t`Achtung: Der Druck braucht etwa ${num(need)} g, auf der Spule sind noch ${num(s.remaining, 0)} g.` : '';
   };
   spool.addEventListener('change', check);
   plate.addEventListener('change', check);
@@ -598,10 +601,10 @@ async function fillSendBox(target, file, queued) {
   const run = async (start) => {
     const name = printer.selectedOptions[0].textContent;
     const plateNo = Number(plate.value) || 1;
-    if (start && !confirm(`„${file.name}“ jetzt auf ${name} drucken? Ist das Druckbett frei?${warning.textContent ? `\n\n${warning.textContent}` : ''}`)) return;
+    if (start && !confirm(t`„${file.name}“ jetzt auf ${name} drucken? Ist das Druckbett frei?${warning.textContent ? `\n\n${warning.textContent}` : ''}`)) return;
     const buttons = target.querySelectorAll('button');
     buttons.forEach((b) => { b.disabled = true; });
-    toast(`Sende an ${name} …`);
+    toast(t`Sende an ${name} …`);
     try {
       await api(`/api/files/${file.id}/send`, { method: 'POST', json: {
         printer: Number(printer.value), start, spool: Number(spool.value) || null, plate: plateNo,
@@ -609,18 +612,18 @@ async function fillSendBox(target, file, queued) {
         ams: ams.value.split(',').map((s) => s.trim()).filter(Boolean),
       } });
       if (start && target.isConnected) await openDetail(file.id);
-      toast(start ? `Druck auf ${name} gestartet` : `Auf ${name} hochgeladen`);
+      toast(start ? t`Druck auf ${name} gestartet` : t`Auf ${name} hochgeladen`);
     } catch (err) { report(err); }
     buttons.forEach((b) => { b.disabled = false; });
   };
   target.replaceChildren(heading, el('form', { onsubmit: (e) => { e.preventDefault(); run(false); } },
-    el('div', { className: 'row' }, field('Drucker', printer), plates.length > 0 && field('Platte', plate)),
-    spools.length > 0 && field('Spule (für Historie und Restmenge)', spool),
+    el('div', { className: 'row' }, field(t('Drucker'), printer), plates.length > 0 && field(t('Platte'), plate)),
+    spools.length > 0 && field(t('Spule (für Historie und Restmenge)'), spool),
     warning,
-    file.ext === '3mf' && field('AMS-Fach je Filament des Projekts (0 = unbenutzt)', ams),
+    file.ext === '3mf' && field(t('AMS-Fach je Filament des Projekts (0 = unbenutzt)'), ams),
     el('div', { className: 'actions' },
-      el('button', { type: 'button', className: 'primary', onclick: () => run(true) }, 'Senden und drucken'),
-      el('button', {}, 'Nur hochladen'))));
+      el('button', { type: 'button', className: 'primary', onclick: () => run(true) }, t('Senden und drucken')),
+      el('button', {}, t('Nur hochladen')))));
 }
 
 async function loadPrinters() {
@@ -628,28 +631,28 @@ async function loadPrinters() {
   const formBox = el('div');
   const edit = (p) => formBox.replaceChildren(printerForm(p, () => formBox.replaceChildren()));
   $('#printers').replaceChildren(
-    el('button', { onclick: () => edit(null) }, 'Drucker hinzufügen'),
+    el('button', { onclick: () => edit(null) }, t('Drucker hinzufügen')),
     formBox,
     el('div', { className: 'prints' }, printers.length
       ? printers.map((p) => printerCard(p, edit))
-      : el('p', { className: 'muted' }, 'Noch kein Drucker eingerichtet.')));
+      : el('p', { className: 'muted' }, t('Noch kein Drucker eingerichtet.'))));
 }
 
 function printerCard(p, edit) {
-  const status = el('div', { className: 'muted' }, 'Frage Status ab …');
+  const status = el('div', { className: 'muted' }, t('Frage Status ab …'));
   const remove = async () => {
-    if (!confirm(`Drucker „${p.name}“ entfernen? Die Druck-Historie bleibt erhalten.`)) return;
+    if (!confirm(t`Drucker „${p.name}“ entfernen? Die Druck-Historie bleibt erhalten.`)) return;
     await api(`/api/printers/${p.id}`, { method: 'DELETE' }).catch(report);
     refresh();
   };
   const update = async () => {
     try {
       const s = await api(`/api/printers/${p.id}/status`);
-      const temps = [s.nozzle != null && `Düse ${s.nozzle} °C`, s.bed != null && `Bett ${s.bed} °C`,
-        s.minutesLeft != null && `noch ${duration(s.minutesLeft)}`].filter(Boolean).join(' · ');
+      const temps = [s.nozzle != null && t`Düse ${s.nozzle} °C`, s.bed != null && t`Bett ${s.bed} °C`,
+        s.minutesLeft != null && t`noch ${duration(s.minutesLeft)}`].filter(Boolean).join(' · ');
       status.replaceChildren(
         el('span', { className: `state-${s.state}` }, STATES[s.state] ?? s.state),
-        s.message ? ` · ${s.message}` : '', temps ? ` · ${temps}` : '',
+        s.message ? ` · ${tr(s.message)}` : '', temps ? ` · ${temps}` : '',
         ...(s.file ? [el('div', {}, `${s.file}${s.progress != null ? ` (${s.progress} %)` : ''}`)] : []),
         ...(s.progress != null ? [el('progress', { max: 100, value: s.progress })] : []));
     } catch (err) { status.textContent = err.message; }
@@ -660,8 +663,8 @@ function printerCard(p, edit) {
     el('div', {}, el('strong', {}, p.name), el('span', { className: 'muted' }, ` · ${PRINTER_TYPES[p.type]} · ${p.host}`)),
     status,
     el('div', { className: 'actions' },
-      el('button', { onclick: () => edit(p) }, 'Bearbeiten'),
-      el('button', { className: 'danger', onclick: remove }, 'Entfernen')));
+      el('button', { onclick: () => edit(p) }, t('Bearbeiten')),
+      el('button', { className: 'danger', onclick: remove }, t('Entfernen'))));
 }
 
 function printerForm(p, cancel) {
@@ -670,20 +673,20 @@ function printerForm(p, cancel) {
   const name = el('input', { value: p?.name ?? '', required: true });
   const host = el('input', { value: p?.host ?? '', required: true });
   const serial = el('input', { value: p?.serial ?? '' });
-  const secret = el('input', { type: 'password', autocomplete: 'new-password', placeholder: p?.hasSecret ? 'unverändert' : '' });
-  const serialField = field('Seriennummer', serial);
+  const secret = el('input', { type: 'password', autocomplete: 'new-password', placeholder: p?.hasSecret ? t('unverändert') : '' });
+  const serialField = field(t('Seriennummer'), serial);
   const secretLabel = el('span');
   const hint = el('p', { className: 'muted' });
   const adapt = () => {
-    const t = type.value;
-    serialField.hidden = t !== 'bambu';
-    host.placeholder = { bambu: '192.168.1.50', klipper: 'http://192.168.1.50:7125', octoprint: 'http://192.168.1.50' }[t];
-    secretLabel.textContent = { bambu: 'Zugangscode', klipper: 'API-Schlüssel (meist nicht nötig)', octoprint: 'API-Schlüssel' }[t];
+    const kind = type.value;
+    serialField.hidden = kind !== 'bambu';
+    host.placeholder = { bambu: '192.168.1.50', klipper: 'http://192.168.1.50:7125', octoprint: 'http://192.168.1.50' }[kind];
+    secretLabel.textContent = { bambu: t('Zugangscode'), klipper: t('API-Schlüssel (meist nicht nötig)'), octoprint: t('API-Schlüssel') }[kind];
     hint.textContent = {
-      bambu: 'IP-Adresse und Zugangscode stehen am Drucker in den Netzwerk-/WLAN-Einstellungen. Zum Starten von Drucken verlangt neue Firmware den LAN-Modus mit Entwicklermodus; der LAN-Modus trennt den Drucker von Cloud und Handy-App.',
-      klipper: 'Der Server muss in Moonraker unter „trusted_clients“ erlaubt sein, sonst API-Schlüssel eintragen.',
-      octoprint: 'Den Schlüssel erzeugst du in OctoPrint unter Einstellungen → Anwendungsschlüssel.',
-    }[t];
+      bambu: t('IP-Adresse und Zugangscode stehen am Drucker in den Netzwerk-/WLAN-Einstellungen. Zum Starten von Drucken verlangt neue Firmware den LAN-Modus mit Entwicklermodus; der LAN-Modus trennt den Drucker von Cloud und Handy-App.'),
+      klipper: t('Der Server muss in Moonraker unter „trusted_clients“ erlaubt sein, sonst API-Schlüssel eintragen.'),
+      octoprint: t('Den Schlüssel erzeugst du in OctoPrint unter Einstellungen → Anwendungsschlüssel.'),
+    }[kind];
   };
   type.addEventListener('change', adapt);
   adapt();
@@ -697,12 +700,12 @@ function printerForm(p, cancel) {
     } catch (err) { report(err); }
   };
   return el('form', { className: 'print', onsubmit: submit },
-    el('div', { className: 'row' }, field('Typ', type), field('Name', name), field('Adresse', host)),
+    el('div', { className: 'row' }, field(t('Typ'), type), field('Name', name), field(t('Adresse'), host)),
     el('div', { className: 'row' }, serialField, el('label', {}, secretLabel, secret)),
     hint,
     el('div', { className: 'actions' },
-      el('button', { className: 'primary' }, 'Speichern'),
-      el('button', { type: 'button', onclick: cancel }, 'Abbrechen')));
+      el('button', { className: 'primary' }, t('Speichern')),
+      el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
 
 /* ---------- Filament ---------- */
@@ -717,21 +720,21 @@ function swatch(s, className = 'swatch') {
 }
 const when = (iso) => {
   const days = Math.round((new Date(new Date().toDateString()) - new Date(`${iso}T00:00`)) / 86_400_000);
-  return days <= 0 ? 'heute' : days === 1 ? 'gestern' : days < 30 ? `vor ${days} Tagen` : `am ${day(iso)}`;
+  return days <= 0 ? t('heute') : days === 1 ? t('gestern') : days < 30 ? t`vor ${days} Tagen` : t`am ${day(iso)}`;
 };
 const isLow = (s) => s.low;
 
 async function loadSpools() {
   const spools = await api('/api/spools');
-  const values = (key) => [...new Set(spools.map((s) => s[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  const values = (key) => [...new Set(spools.map((s) => s[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang));
   const cards = el('div');
   const summary = el('p', { className: 'muted' });
 
-  const search = el('input', { type: 'search', placeholder: 'Hersteller, Farbe, Nummer …', value: spoolFilter.q });
+  const search = el('input', { type: 'search', placeholder: t('Hersteller, Farbe, Nummer …'), value: spoolFilter.q });
   const material = el('select');
   const location = el('select');
-  fill(material, 'Alle Materialien', values('material'));
-  fill(location, 'Alle Orte', values('location'));
+  fill(material, t('Alle Materialien'), values('material'));
+  fill(location, t('Alle Orte'), values('location'));
   const pick = (select, value) => { if ([...select.options].some((o) => o.value === value)) select.value = value; };
   pick(material, spoolFilter.material);
   pick(location, spoolFilter.location);
@@ -749,9 +752,9 @@ async function loadSpools() {
     const total = active.reduce((sum, s) => sum + Math.max(0, s.remaining), 0);
     const worth = active.reduce((sum, s) => sum + (s.price ? (Math.max(0, s.remaining) / s.weight) * s.price : 0), 0);
     const low = active.filter(isLow).length;
-    summary.textContent = !spools.length ? 'Noch keine Spulen eingetragen.'
-      : [`${active.length} ${active.length === 1 ? 'Spule' : 'Spulen'}`, `noch ${num(total / 1000, 2)} kg`,
-        worth && `Wert ${euro(worth)}`, low && `${low} fast leer`].filter(Boolean).join(' · ');
+    summary.textContent = !spools.length ? t('Noch keine Spulen eingetragen.')
+      : [active.length === 1 ? t`${active.length} Spule` : t`${active.length} Spulen`, t`noch ${num(total / 1000, 2)} kg`,
+        worth && t`Wert ${euro(worth)}`, low && t`${low} fast leer`].filter(Boolean).join(' · ');
     cards.replaceChildren(...shown.map(spoolCard));
   };
   for (const input of [search, material, location, archived]) input.addEventListener('input', draw);
@@ -762,10 +765,10 @@ async function loadSpools() {
     shopOpen = !shopOpen;
     shop.hidden = !shopOpen;
     shopButton.setAttribute('aria-expanded', shopOpen);
-  } }, `Einkaufsliste (${listed.length})`);
+  } }, t`Einkaufsliste (${listed.length})`);
   $('#spools').replaceChildren(
-    el('div', { className: 'spool-filter' }, el('button', { className: 'primary', onclick: () => editSpool(null) }, 'Spule hinzufügen'), shopButton,
-      search, material, location, el('label', {}, archived, ' Archiv zeigen')),
+    el('div', { className: 'spool-filter' }, el('button', { className: 'primary', onclick: () => editSpool(null) }, t('Spule hinzufügen')), shopButton,
+      search, material, location, el('label', {}, archived, t(' Archiv zeigen'))),
     shop, summary, cards);
 }
 
@@ -791,28 +794,28 @@ function shoppingList(groups) {
       await loadSpools();
     } catch (err) { report(err); }
   };
-  const line = (g) => [g.newest.name, g.newest.article && `Art.-Nr. ${g.newest.article}`, `${num(g.newest.weight, 0)} g`,
-    g.price != null && `zuletzt ${euro(g.price)}`].filter(Boolean).join(', ');
+  const line = (g) => [g.newest.name, g.newest.article && t`Art.-Nr. ${g.newest.article}`, `${num(g.newest.weight, 0)} g`,
+    g.price != null && t`zuletzt ${euro(g.price)}`].filter(Boolean).join(', ');
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(groups.map((g) => `- ${line(g)}`).join('\n'));
-      toast('Liste kopiert');
-    } catch { toast('Kopieren hat der Browser nicht erlaubt'); }
+      toast(t('Liste kopiert'));
+    } catch { toast(t('Kopieren hat der Browser nicht erlaubt')); }
   };
   const cost = groups.reduce((sum, g) => sum + (g.price ?? 0), 0);
   return el('div', { className: 'chart' },
-    el('h3', {}, 'Einkaufsliste'),
+    el('h3', {}, t('Einkaufsliste')),
     el('p', { className: 'muted' }, groups.length
-      ? `Je Sorte eine Spule${cost ? `: etwa ${euro(cost)} nach deinen letzten Preisen` : ''}.`
-      : 'Nichts zu kaufen. Spulen mit weniger als 10 % Rest erscheinen hier von selbst. Andere setzt du in der Spulenansicht auf die Liste.'),
+      ? t`Je Sorte eine Spule${cost ? t`: etwa ${euro(cost)} nach deinen letzten Preisen` : ''}.`
+      : t('Nichts zu kaufen. Spulen mit weniger als 10 % Rest erscheinen hier von selbst. Andere setzt du in der Spulenansicht auf die Liste.')),
     groups.map((g) => el('div', { className: 'print spool-card' }, swatch(g.newest, 'swatch big'),
       el('div', {}, el('strong', {}, g.newest.name),
-        el('div', { className: 'muted' }, [g.newest.brand, g.newest.article && `Art.-Nr. ${g.newest.article}`, g.price != null && `zuletzt ${euro(g.price)}`,
-          `noch ${num(g.stock, 0)} g da`].filter(Boolean).join(' · ')),
+        el('div', { className: 'muted' }, [g.newest.brand, g.newest.article && t`Art.-Nr. ${g.newest.article}`, g.price != null && t`zuletzt ${euro(g.price)}`,
+          t`noch ${num(g.stock, 0)} g da`].filter(Boolean).join(' · ')),
         el('div', { className: 'actions' },
-          el('button', { className: 'primary', onclick: () => editSpool(null, sameKind(g.newest), g.list) }, 'Gekauft, neue Spule anlegen'),
-          el('button', { onclick: () => off(g.list) }, 'Von der Liste nehmen'))))),
-    groups.length > 0 && el('button', { onclick: copy }, 'Liste kopieren'));
+          el('button', { className: 'primary', onclick: () => editSpool(null, sameKind(g.newest), g.list) }, t('Gekauft, neue Spule anlegen')),
+          el('button', { onclick: () => off(g.list) }, t('Von der Liste nehmen')))))),
+    groups.length > 0 && el('button', { onclick: copy }, t('Liste kopieren')));
 }
 
 // Alles übernehmen, was zur Sorte gehört und nicht zur einzelnen Spule.
@@ -823,14 +826,14 @@ function spoolCard(s) {
     swatch(s, 'swatch big'),
     el('div', {},
       el('div', {}, el('strong', {}, s.name), el('span', { className: 'muted' }, ` #${s.id}`)),
-      el('div', { className: 'muted' }, [s.material, s.location && `Ort: ${s.location}`,
-        s.last_used && `${when(s.last_used)} benutzt`, s.archived && 'im Archiv'].filter(Boolean).join(' · ')),
-      el('div', { className: isLow(s) ? 'warn' : '' }, `${num(s.remaining)} g von ${num(s.weight, 0)} g · ${num(s.meters, 0)} m`),
+      el('div', { className: 'muted' }, [s.material, s.location && t`Ort: ${s.location}`,
+        s.last_used && t`${when(s.last_used)} benutzt`, s.archived && t('im Archiv')].filter(Boolean).join(' · ')),
+      el('div', { className: isLow(s) ? 'warn' : '' }, t`${num(s.remaining)} g von ${num(s.weight, 0)} g · ${num(s.meters, 0)} m`),
       el('progress', { max: s.weight, value: Math.max(0, s.remaining) })));
 }
 
 const dialogHead = (left) => el('div', { className: 'dialog-head' }, left,
-  el('button', { onclick: () => $('#detail').close() }, 'Schließen'));
+  el('button', { onclick: () => $('#detail').close() }, t('Schließen')));
 
 function showDialog(...content) {
   const dialog = $('#detail');
@@ -850,7 +853,7 @@ async function openSpool(id) {
     } catch (err) { report(err); }
   };
   const remove = async () => {
-    if (!confirm(`Spule „${s.name}“ endgültig löschen?${s.prints ? ` ${s.prints} Drucke verlieren dann Spule und Kosten. Für leere Spulen besser das Archiv nutzen.` : ''}`)) return;
+    if (!confirm(t`Spule „${s.name}“ endgültig löschen?${s.prints ? t` ${s.prints} Drucke verlieren dann Spule und Kosten. Für leere Spulen besser das Archiv nutzen.` : ''}`)) return;
     try {
       await api(`/api/spools/${s.id}`, { method: 'DELETE' });
       $('#detail').close();
@@ -863,68 +866,68 @@ async function openSpool(id) {
   showDialog(
     dialogHead(el('div', { className: 'spool-title' }, swatch(s, 'swatch big'),
       el('div', {}, el('h2', {}, s.name, el('span', { className: 'muted' }, ` #${s.id}`)),
-        el('div', { className: 'muted' }, [s.material, unit(s.diameter ?? 1.75, 'mm'), s.last_used && `${when(s.last_used)} benutzt`,
-          s.archived && 'im Archiv'].filter(Boolean).join(' · '))))),
+        el('div', { className: 'muted' }, [s.material, unit(s.diameter ?? 1.75, 'mm'), s.last_used && t`${when(s.last_used)} benutzt`,
+          s.archived && t('im Archiv')].filter(Boolean).join(' · '))))),
     el('div', { className: 'spool-body' },
       el('div', { className: 'actions' },
-        el('button', { onclick: () => box.replaceChildren(weighForm(s, change, () => box.replaceChildren())) }, 'Gewicht anpassen'),
-        el('button', { onclick: () => editSpool(s) }, 'Bearbeiten'),
-        el('button', { onclick: copy }, 'Gleiche Spule nochmal'),
-        el('button', { onclick: () => box.replaceChildren(labelForm(s, () => box.replaceChildren())) }, 'Etikett drucken'),
-        el('button', { onclick: () => change({ shop: s.on_list ? 0 : 1 }) }, s.on_list ? 'Von der Einkaufsliste' : 'Auf die Einkaufsliste'),
-        el('button', { onclick: () => change({ archived: !s.archived }) }, s.archived ? 'Aus Archiv holen' : 'Ins Archiv'),
-        el('button', { className: 'danger', onclick: remove }, 'Löschen')),
+        el('button', { onclick: () => box.replaceChildren(weighForm(s, change, () => box.replaceChildren())) }, t('Gewicht anpassen')),
+        el('button', { onclick: () => editSpool(s) }, t('Bearbeiten')),
+        el('button', { onclick: copy }, t('Gleiche Spule nochmal')),
+        el('button', { onclick: () => box.replaceChildren(labelForm(s, () => box.replaceChildren())) }, t('Etikett drucken')),
+        el('button', { onclick: () => change({ shop: s.on_list ? 0 : 1 }) }, s.on_list ? t('Von der Einkaufsliste') : t('Auf die Einkaufsliste')),
+        el('button', { onclick: () => change({ archived: !s.archived }) }, s.archived ? t('Aus Archiv holen') : t('Ins Archiv')),
+        el('button', { className: 'danger', onclick: remove }, t('Löschen'))),
       box,
       el('div', { className: 'spool-rest' },
         el('span', {}, el('b', { className: isLow(s) ? 'warn' : '' }, `${num(s.remaining)} g`),
-          el('span', { className: 'muted' }, ` von ${num(s.weight, 0)} g übrig · ${num(s.meters, 0)} m`)),
-        el('span', { className: 'muted' }, `verbraucht ${num(s.used)} g`)),
+          el('span', { className: 'muted' }, t` von ${num(s.weight, 0)} g übrig · ${num(s.meters, 0)} m`)),
+        el('span', { className: 'muted' }, t`verbraucht ${num(s.used)} g`)),
       el('progress', { max: s.weight, value: Math.max(0, s.remaining) }),
       el('div', { className: 'spool-columns' },
-        el('div', {}, el('h3', {}, 'Spule'), el('dl', {},
-          row('Ort', s.location), row('Chargennummer', s.batch), row('Leergewicht', unit(s.tare, 'g')),
-          row('Preis', s.price == null ? null : `${euro(s.price)} (${euro((s.price / s.weight) * 1000)}/kg)`),
-          row('Angelegt', s.created && day(s.created)), row('Erste Verwendung', s.first_used && day(s.first_used)),
-          row('Letzte Verwendung', s.last_used && day(s.last_used)), row('Notizen', s.notes))),
+        el('div', {}, el('h3', {}, t('Spule')), el('dl', {},
+          row(t('Ort'), s.location), row(t('Chargennummer'), s.batch), row(t('Leergewicht'), unit(s.tare, 'g')),
+          row(t('Preis'), s.price == null ? null : `${euro(s.price)} (${euro((s.price / s.weight) * 1000)}/kg)`),
+          row(t('Angelegt'), s.created && day(s.created)), row(t('Erste Verwendung'), s.first_used && day(s.first_used)),
+          row(t('Letzte Verwendung'), s.last_used && day(s.last_used)), row(t('Notizen'), s.notes))),
         el('div', {}, el('h3', {}, 'Filament'), el('dl', {},
-          row('Hersteller', s.brand), row('Material', s.material), row('Farbe', el('span', {}, swatch(s), [s.color, s.hex].filter(Boolean).join(' · '))),
-          row('Durchmesser', unit(s.diameter ?? 1.75, 'mm')),
-          row('Dichte', `${num(s.density ?? s.default_density, 2)} g/cm³${s.density == null ? ' (üblicher Wert)' : ''}`),
-          row('Düse', unit(s.nozzle_temp, '°C')), row('Bett', unit(s.bed_temp, '°C')), row('Artikelnummer', s.article)))),
-      el('h3', {}, `Drucke mit dieser Spule (${s.history.length})`),
+          row(t('Hersteller'), s.brand), row('Material', s.material), row(t('Farbe'), el('span', {}, swatch(s), [s.color, s.hex].filter(Boolean).join(' · '))),
+          row(t('Durchmesser'), unit(s.diameter ?? 1.75, 'mm')),
+          row(t('Dichte'), `${num(s.density ?? s.default_density, 2)} g/cm³${s.density == null ? t(' (üblicher Wert)') : ''}`),
+          row(t('Düse'), unit(s.nozzle_temp, '°C')), row(t('Bett'), unit(s.bed_temp, '°C')), row(t('Artikelnummer'), s.article)))),
+      el('h3', {}, t`Drucke mit dieser Spule (${s.history.length})`),
       s.history.length ? s.history.map((p) => printCard(p, {
         title: el('button', { onclick: () => openDetail(p.file_id).catch(report) }, p.file_name),
-      })) : el('p', { className: 'muted' }, 'Noch keine. Wähle die Spule aus, wenn du einen Druck einträgst oder startest.')),
+      })) : el('p', { className: 'muted' }, t('Noch keine. Wähle die Spule aus, wenn du einen Druck einträgst oder startest.'))),
   );
 }
 
 function weighForm(s, change, cancel) {
-  const mode = el('select', {}, el('option', { value: 'rest' }, 'Rest direkt eingeben'), el('option', { value: 'scale' }, 'Spule auf die Waage gelegt'));
+  const mode = el('select', {}, el('option', { value: 'rest' }, t('Rest direkt eingeben')), el('option', { value: 'scale' }, t('Spule auf die Waage gelegt')));
   if (s.tare != null) mode.value = 'scale';
   const value = el('input', { type: 'number', min: 0, step: 'any', required: true });
   const tare = el('input', { type: 'number', min: 0, step: 'any', value: s.tare ?? '' });
   const valueLabel = el('span');
-  const tareField = field('Leergewicht der Spule (g)', tare);
+  const tareField = field(t('Leergewicht der Spule (g)'), tare);
   const result = el('p', { className: 'muted' });
   const rest = () => (mode.value === 'scale' ? Number(value.value) - Number(tare.value) : Number(value.value));
   const adapt = () => {
     const scale = mode.value === 'scale';
     tareField.hidden = !scale;
     tare.required = scale;
-    valueLabel.textContent = scale ? 'Gewicht laut Waage (g)' : 'Rest (g)';
-    result.textContent = value.value && (!scale || tare.value) ? `Neuer Rest: ${num(rest())} g (bisher ${num(s.remaining)} g)` : '';
+    valueLabel.textContent = scale ? t('Gewicht laut Waage (g)') : t('Rest (g)');
+    result.textContent = value.value && (!scale || tare.value) ? t`Neuer Rest: ${num(rest())} g (bisher ${num(s.remaining)} g)` : '';
   };
   for (const input of [mode, value, tare]) input.addEventListener('input', adapt);
   adapt();
   return el('form', { className: 'print', onsubmit: (event) => {
     event.preventDefault();
-    if (rest() < 0) return toast('Das Leergewicht ist größer als das gewogene Gewicht');
+    if (rest() < 0) return toast(t('Das Leergewicht ist größer als das gewogene Gewicht'));
     change({ remaining: rest(), ...(mode.value === 'scale' ? { tare: tare.value } : {}) });
   } },
-  el('div', { className: 'row' }, field('Methode', mode), el('label', {}, valueLabel, value), tareField),
+  el('div', { className: 'row' }, field(t('Methode'), mode), el('label', {}, valueLabel, value), tareField),
   result,
-  el('div', { className: 'actions' }, el('button', { className: 'primary' }, 'Übernehmen'),
-    el('button', { type: 'button', onclick: cancel }, 'Abbrechen')));
+  el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Übernehmen')),
+    el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
 
 function labelContent(s, base) {
@@ -933,25 +936,25 @@ function labelContent(s, base) {
     el('div', { className: 'label-text' },
       el('b', {}, s.name),
       el('div', {}, swatch(s), [s.material, s.color].filter(Boolean).join(' · ')),
-      el('div', {}, [s.nozzle_temp != null && `Düse ${num(s.nozzle_temp)} °C`, s.bed_temp != null && `Bett ${num(s.bed_temp)} °C`].filter(Boolean).join(' · ')),
-      s.tare != null && el('div', {}, `Leergewicht ${num(s.tare)} g`),
+      el('div', {}, [s.nozzle_temp != null && t`Düse ${num(s.nozzle_temp)} °C`, s.bed_temp != null && t`Bett ${num(s.bed_temp)} °C`].filter(Boolean).join(' · ')),
+      s.tare != null && el('div', {}, t`Leergewicht ${num(s.tare)} g`),
       el('b', { className: 'number' }, `#${s.id}`)),
   ].filter(Boolean);
 }
 
 // Vorschau des Etiketts. Die Adresse steckt im QR-Code und wird im Browser gemerkt.
 function labelForm(s, cancel) {
-  const base = el('input', { value: localStorage.getItem('label-base') ?? location.origin, placeholder: 'leer = ohne QR-Code' });
+  const base = el('input', { value: localStorage.getItem('label-base') ?? location.origin, placeholder: t('leer = ohne QR-Code') });
   const preview = el('div', { className: 'label' });
   const hint = el('p', { className: 'muted' });
   const draw = () => {
     const url = cleanBase(base.value);
     preview.replaceChildren(...labelContent(s, url));
     hint.className = url && isLocal(url) ? 'warn' : 'muted';
-    hint.textContent = !base.value.trim() ? 'Das Etikett wird ohne QR-Code gedruckt.'
-      : !url ? 'Diese Adresse ist ungültig, das Etikett hat so keinen QR-Code.'
-        : isLocal(url) ? 'Diese Adresse funktioniert nur auf diesem PC. Fürs Handy die Adresse eintragen, unter der Druckregal im Heimnetz erreichbar ist, z. B. http://192.168.1.20:8080.'
-          : `Der QR-Code öffnet ${spoolLink(url, s.id)}. Ändert sich die Adresse später, musst du die Etiketten neu drucken.`;
+    hint.textContent = !base.value.trim() ? t('Das Etikett wird ohne QR-Code gedruckt.')
+      : !url ? t('Diese Adresse ist ungültig, das Etikett hat so keinen QR-Code.')
+        : isLocal(url) ? t('Diese Adresse funktioniert nur auf diesem PC. Fürs Handy die Adresse eintragen, unter der Druckregal im Heimnetz erreichbar ist, z. B. http://192.168.1.20:8080.')
+          : t`Der QR-Code öffnet ${spoolLink(url, s.id)}. Ändert sich die Adresse später, musst du die Etiketten neu drucken.`;
   };
   base.addEventListener('input', draw);
   draw();
@@ -961,9 +964,9 @@ function labelForm(s, cancel) {
     $('#label').replaceChildren(...labelContent(s, cleanBase(base.value)));
     window.print();
   } },
-  field('Adresse von Druckregal für den QR-Code', base), hint, preview,
-  el('div', { className: 'actions' }, el('button', { className: 'primary' }, 'Drucken'),
-    el('button', { type: 'button', onclick: cancel }, 'Abbrechen')));
+  field(t('Adresse von Druckregal für den QR-Code'), base), hint, preview,
+  el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Drucken')),
+    el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
 
 // `bought`: Spulen, die mit dem Speichern von der Einkaufsliste verschwinden
@@ -979,20 +982,20 @@ async function editSpool(s, template = {}, bought = []) {
     material: text('material', { list: 'dl-spool-materials', placeholder: 'PLA, PETG …', required: true }),
     color: text('color', { placeholder: 'Beige' }),
     hex: el('input', { type: 'color', value: start.hex ?? '#888888' }),
-    name: text('name', { placeholder: 'leer = Hersteller, Material, Farbe' }),
+    name: text('name', { placeholder: t('leer = Hersteller, Material, Farbe') }),
     weight: number('weight', { value: start.weight ?? 1000, required: true }),
     price: number('price'),
     tare: number('tare'),
-    location: text('location', { list: 'dl-locations', placeholder: 'AMS 2-1, Regal …' }),
+    location: text('location', { list: 'dl-locations', placeholder: t('AMS 2-1, Regal …') }),
     batch: text('batch'),
     article: text('article'),
     diameter: number('diameter', { value: start.diameter ?? 1.75 }),
-    density: number('density', { placeholder: 'leer = üblicher Wert' }),
+    density: number('density', { placeholder: t('leer = üblicher Wert') }),
     nozzle_temp: number('nozzle_temp'),
     bed_temp: number('bed_temp'),
     notes: el('textarea', { rows: 2, value: start.notes ?? '' }),
   };
-  if (!s) inputs.remaining = el('input', { type: 'number', min: 0, step: 'any', placeholder: 'leer = voll' });
+  if (!s) inputs.remaining = el('input', { type: 'number', min: 0, step: 'any', placeholder: t('leer = voll') });
   const submit = async (event) => {
     event.preventDefault();
     const json = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.value]));
@@ -1000,27 +1003,27 @@ async function editSpool(s, template = {}, bought = []) {
       const saved = await api(s ? `/api/spools/${s.id}` : '/api/spools', { method: s ? 'PATCH' : 'POST', json });
       for (const b of bought) await api(`/api/spools/${b.id}`, { method: 'PATCH', json: { shop: 0 } });
       await openSpool(saved.id);
-      toast('Gespeichert');
+      toast(t('Gespeichert'));
     } catch (err) { report(err); }
   };
   showDialog(
-    dialogHead(el('h2', {}, s ? `${s.name} bearbeiten` : 'Neue Spule')),
+    dialogHead(el('h2', {}, s ? t`${s.name} bearbeiten` : t('Neue Spule'))),
     el('form', { className: 'spool-body', onsubmit: submit },
       el('h3', {}, 'Filament'),
-      el('div', { className: 'row' }, field('Hersteller', inputs.brand), field('Material', inputs.material), field('Farbe', inputs.color), field('Farbton', inputs.hex)),
+      el('div', { className: 'row' }, field(t('Hersteller'), inputs.brand), field('Material', inputs.material), field(t('Farbe'), inputs.color), field(t('Farbton'), inputs.hex)),
       field('Name', inputs.name),
-      el('div', { className: 'row' }, field('Düse (°C)', inputs.nozzle_temp), field('Bett (°C)', inputs.bed_temp),
-        field('Durchmesser (mm)', inputs.diameter), field('Dichte (g/cm³)', inputs.density)),
-      el('h3', {}, 'Spule'),
-      el('div', { className: 'row' }, field('Filament auf voller Spule (g)', inputs.weight),
-        inputs.remaining && field('Jetziger Rest (g)', inputs.remaining), field('Preis (€)', inputs.price), field('Leergewicht der Spule (g)', inputs.tare)),
-      el('div', { className: 'row' }, field('Ort', inputs.location), field('Chargennummer', inputs.batch), field('Artikelnummer', inputs.article)),
-      field('Notizen', inputs.notes),
+      el('div', { className: 'row' }, field(t('Düse (°C)'), inputs.nozzle_temp), field(t('Bett (°C)'), inputs.bed_temp),
+        field(t('Durchmesser (mm)'), inputs.diameter), field(t('Dichte (g/cm³)'), inputs.density)),
+      el('h3', {}, t('Spule')),
+      el('div', { className: 'row' }, field(t('Filament auf voller Spule (g)'), inputs.weight),
+        inputs.remaining && field(t('Jetziger Rest (g)'), inputs.remaining), field(t('Preis (€)'), inputs.price), field(t('Leergewicht der Spule (g)'), inputs.tare)),
+      el('div', { className: 'row' }, field(t('Ort'), inputs.location), field(t('Chargennummer'), inputs.batch), field(t('Artikelnummer'), inputs.article)),
+      field(t('Notizen'), inputs.notes),
       datalist('dl-brands', known('brand')),
       datalist('dl-spool-materials', known('material', ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'])),
       datalist('dl-locations', known('location')),
-      el('div', { className: 'actions' }, el('button', { className: 'primary' }, 'Speichern'),
-        el('button', { type: 'button', onclick: () => (s ? openSpool(s.id).catch(report) : $('#detail').close()) }, 'Abbrechen'))),
+      el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Speichern')),
+        el('button', { type: 'button', onclick: () => (s ? openSpool(s.id).catch(report) : $('#detail').close()) }, t('Abbrechen')))),
   );
 }
 
@@ -1039,12 +1042,12 @@ async function loadQueue() {
   const open = items.filter((q) => !q.spool_id).length;
   render($('#queue'),
     items.length
-      ? el('p', {}, el('strong', {}, `${count} ${count === 1 ? 'Druck' : 'Drucke'} · ${duration(sum('minutes'))} · ${num(sum('grams'), 0)} g Filament`),
-        unknown > 0 && el('span', { className: 'muted' }, ` · ${unknown} ohne Druckdaten, nicht mitgerechnet`))
-      : el('p', { className: 'muted' }, 'Noch nichts geplant. Öffne eine Datei und klick auf „In die Warteschlange“, oder nimm bei den Dateien „Auswählen“ für mehrere auf einmal.'),
+      ? el('p', {}, el('strong', {}, `${nPrints(count)} · ${duration(sum('minutes'))} · ${num(sum('grams'), 0)} g`),
+        unknown > 0 && el('span', { className: 'muted' }, t` · ${unknown} ohne Druckdaten, nicht mitgerechnet`))
+      : el('p', { className: 'muted' }, t('Noch nichts geplant. Öffne eine Datei und klick auf „In die Warteschlange“, oder nimm bei den Dateien „Auswählen“ für mehrere auf einmal.')),
     items.length > 0 && el('p', { className: short ? 'warn' : 'muted' },
-      short ? `Bei ${short} ${short === 1 ? 'Eintrag' : 'Einträgen'} reicht die gewählte Spule nicht.`
-        : open ? `Bei ${open} ${open === 1 ? 'Eintrag' : 'Einträgen'} ist noch keine Spule gewählt.` : 'Das Filament auf den gewählten Spulen reicht.'),
+      short ? (short === 1 ? t`Bei ${short} Eintrag reicht die gewählte Spule nicht.` : t`Bei ${short} Einträgen reicht die gewählte Spule nicht.`)
+        : open ? (open === 1 ? t`Bei ${open} Eintrag ist noch keine Spule gewählt.` : t`Bei ${open} Einträgen ist noch keine Spule gewählt.`) : t('Das Filament auf den gewählten Spulen reicht.')),
     ...items.map((q, i) => queueCard(q, { first: i === 0, last: i === items.length - 1, spools, printers, change })));
 }
 
@@ -1057,30 +1060,30 @@ function queueCard(q, { first, last, spools, printers, change }) {
   const usable = !q.missing && (q.ext === '3mf' ? q.plate_count > 0 && printers.some((p) => p.type === 'bambu')
     : q.ext === 'gcode' && printers.some((p) => p.type !== 'bambu'));
   const done = () => {
-    if (confirm(`„${q.name}“ als gedruckt in die Historie eintragen?${q.spool_id ? ' Das Filament wird von der Spule abgezogen.' : ''}`)) change(`${url}/done`, { method: 'POST' });
+    if (confirm(t`„${q.name}“ als gedruckt in die Historie eintragen?${q.spool_id ? t(' Das Filament wird von der Spule abgezogen.') : ''}`)) change(`${url}/done`, { method: 'POST' });
   };
   return el('div', { className: 'print queue-item' },
     el('div', { className: 'preview' }, q.thumb ? thumbImg({ id: q.file_id, mtime: q.mtime }) : el('span', { className: 'muted' }, q.ext.toUpperCase())),
     el('div', {},
-      el('strong', {}, q.name + (q.plate_count > 1 ? ` · Platte ${q.plate}` : '')),
-      el('div', { className: q.missing ? 'warn' : 'muted' }, q.missing ? 'Datei fehlt'
-        : [duration(q.minutes), q.grams != null && `${num(q.grams)} g`].filter(Boolean).join(' · ') || 'Keine Druckdaten, noch nicht gesliced'),
-      q.short > 0 && el('div', { className: 'warn' }, `Auf der Spule fehlen etwa ${num(q.short)} g.`),
-      el('div', { className: 'fields' }, el('label', {}, 'Anzahl', amount), spools.length > 0 && el('label', {}, 'Spule', spool)),
+      el('strong', {}, q.name + (q.plate_count > 1 ? t` · Platte ${q.plate}` : '')),
+      el('div', { className: q.missing ? 'warn' : 'muted' }, q.missing ? t('Datei fehlt')
+        : [duration(q.minutes), q.grams != null && `${num(q.grams)} g`].filter(Boolean).join(' · ') || t('Keine Druckdaten, noch nicht gesliced')),
+      q.short > 0 && el('div', { className: 'warn' }, t`Auf der Spule fehlen etwa ${num(q.short)} g.`),
+      el('div', { className: 'fields' }, el('label', {}, t('Anzahl'), amount), spools.length > 0 && el('label', {}, t('Spule'), spool)),
       el('div', { className: 'actions' },
-        usable && el('button', { className: 'primary', onclick: () => openDetail(q.file_id, q).catch(report) }, 'An Drucker senden'),
-        el('button', { onclick: done }, 'Gedruckt'),
-        el('button', { disabled: first, title: 'Nach oben', 'aria-label': 'Nach oben', onclick: () => patch({ move: 'up' }) }, '↑'),
-        el('button', { disabled: last, title: 'Nach unten', 'aria-label': 'Nach unten', onclick: () => patch({ move: 'down' }) }, '↓'),
-        !first && el('button', { onclick: () => patch({ move: 'top' }) }, 'Als Nächstes'),
-        el('button', { onclick: () => openDetail(q.file_id).catch(report) }, 'Datei öffnen'),
-        el('button', { className: 'danger', onclick: () => change(url, { method: 'DELETE' }) }, 'Entfernen'))));
+        usable && el('button', { className: 'primary', onclick: () => openDetail(q.file_id, q).catch(report) }, t('An Drucker senden')),
+        el('button', { onclick: done }, t('Gedruckt')),
+        el('button', { disabled: first, title: t('Nach oben'), 'aria-label': t('Nach oben'), onclick: () => patch({ move: 'up' }) }, '↑'),
+        el('button', { disabled: last, title: t('Nach unten'), 'aria-label': t('Nach unten'), onclick: () => patch({ move: 'down' }) }, '↓'),
+        !first && el('button', { onclick: () => patch({ move: 'top' }) }, t('Als Nächstes')),
+        el('button', { onclick: () => openDetail(q.file_id).catch(report) }, t('Datei öffnen')),
+        el('button', { className: 'danger', onclick: () => change(url, { method: 'DELETE' }) }, t('Entfernen')))));
 }
 
 /* ---------- Backup ---------- */
 
-const KINDS = { cloud: 'Cloud', nas: 'NAS / Netzwerk', disk: 'Festplatte / USB', same: 'Notlösung' };
-const moment = (value) => new Date(value).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+const KINDS = { cloud: 'Cloud', nas: t('NAS / Netzwerk'), disk: t('Festplatte / USB'), same: t('Notlösung') };
+const moment = (value) => new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 const backupTime = (name) => {
   const [, date, hour, minute] = /^druckregal-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})/.exec(name);
   return moment(`${date}T${hour}:${minute}`);
@@ -1097,38 +1100,38 @@ async function loadBackup(state) {
   };
   const run = async (event) => {
     event.target.disabled = true;
-    toast('Sichere …');
+    toast(t('Sichere …'));
     try {
       const next = await api('/api/backup/run', { method: 'POST' });
       await loadBackup(next);
-      const failed = next.targets.filter((t) => t.error).length;
-      toast(failed ? `${failed} von ${next.targets.length} Zielen fehlgeschlagen` : 'Backup fertig');
+      const failed = next.targets.filter((x) => x.error).length;
+      toast(failed ? t`${failed} von ${next.targets.length} Zielen fehlgeschlagen` : t('Backup fertig'));
     } catch (err) { report(err); event.target.disabled = false; }
   };
   const files = el('input', { type: 'checkbox', checked: state.files,
     onchange: () => change('/api/backup', { method: 'PATCH', json: { files: files.checked } }) });
   $('#backup').replaceChildren(
-    el('p', { className: 'muted' }, `Druckregal sichert einmal am Tag Spulen, Historie, Tags, Notizen, Projekte, Warteschlange und Druckfotos. Es bleiben die letzten ${state.keepDays} Tage erhalten. Die Zugangscodes deiner Drucker sind nicht enthalten.`),
+    el('p', { className: 'muted' }, t`Druckregal sichert einmal am Tag Spulen, Historie, Tags, Notizen, Projekte, Warteschlange und Druckfotos. Es bleiben die letzten ${state.keepDays} Tage erhalten. Die Zugangscodes deiner Drucker sind nicht enthalten.`),
     el('div', { className: 'actions' },
-      state.targets.length > 0 && el('button', { className: 'primary', onclick: run }, 'Jetzt sichern'),
-      el('button', { onclick: () => targetForm(formBox, change).catch(report) }, 'Ziel hinzufügen')),
-    el('label', { className: 'check' }, files, 'Auch die Druckdateien sichern (STL, 3MF, G-Code), braucht deutlich mehr Platz'),
+      state.targets.length > 0 && el('button', { className: 'primary', onclick: run }, t('Jetzt sichern')),
+      el('button', { onclick: () => targetForm(formBox, change).catch(report) }, t('Ziel hinzufügen'))),
+    el('label', { className: 'check' }, files, t('Auch die Druckdateien sichern (STL, 3MF, G-Code), braucht deutlich mehr Platz')),
     formBox,
-    ...(state.targets.length ? state.targets.map((t) => targetCard(t, change))
-      : [el('p', { className: 'warn' }, 'Noch kein Ziel eingerichtet, es wird nichts gesichert.')]));
+    ...(state.targets.length ? state.targets.map((target) => targetCard(target, change))
+      : [el('p', { className: 'warn' }, t('Noch kein Ziel eingerichtet, es wird nichts gesichert.'))]));
 }
 
 async function targetForm(formBox, change) {
-  const choice = el('select', {}, el('option', { value: '' }, 'Suche Laufwerke …'));
-  const dir = el('input', { required: true, placeholder: 'z. B. D:\\ oder \\\\NAS\\Freigabe\\Ordner' });
+  const choice = el('select', {}, el('option', { value: '' }, t('Suche Laufwerke …')));
+  const dir = el('input', { required: true, placeholder: t('z. B. D:\\ oder \\\\NAS\\Freigabe\\Ordner') });
   const hint = el('p', { className: 'muted' });
   let found = [];
   const adapt = () => {
     const kind = found.find((f) => f.dir === dir.value)?.kind;
     hint.className = kind === 'same' ? 'warn' : 'muted';
-    hint.textContent = `Dort legt die App den Ordner „Druckregal-Backup“ an. ${{
-      cloud: 'Hochgeladen wird er vom Cloud-Programm auf diesem PC. Es muss laufen und angemeldet sein.',
-      same: 'Schützt nicht, wenn die Festplatte ausfällt.',
+    hint.textContent = t`Dort legt die App den Ordner „Druckregal-Backup“ an. ${{
+      cloud: t('Hochgeladen wird er vom Cloud-Programm auf diesem PC. Es muss laufen und angemeldet sein.'),
+      same: t('Schützt nicht, wenn die Festplatte ausfällt.'),
     }[kind] ?? ''}`;
   };
   choice.addEventListener('change', () => { dir.value = choice.value; adapt(); });
@@ -1136,47 +1139,47 @@ async function targetForm(formBox, change) {
   adapt();
   formBox.replaceChildren(el('form', { className: 'print', onsubmit: (event) => {
     event.preventDefault();
-    change('/api/backup/targets', { method: 'POST', json: { dir: dir.value } }, 'Ziel eingetragen. Mit „Jetzt sichern“ kannst du es gleich testen.');
+    change('/api/backup/targets', { method: 'POST', json: { dir: dir.value } }, t('Ziel eingetragen. Mit „Jetzt sichern“ kannst du es gleich testen.'));
   } },
-  field('Gefundene Speicherorte', choice), field('Ordner (du kannst den Pfad ergänzen)', dir), hint,
-  el('div', { className: 'actions' }, el('button', { className: 'primary' }, 'Hinzufügen'),
-    el('button', { type: 'button', onclick: () => formBox.replaceChildren() }, 'Abbrechen'))));
+  field(t('Gefundene Speicherorte'), choice), field(t('Ordner (du kannst den Pfad ergänzen)'), dir), hint,
+  el('div', { className: 'actions' }, el('button', { className: 'primary' }, t('Hinzufügen')),
+    el('button', { type: 'button', onclick: () => formBox.replaceChildren() }, t('Abbrechen')))));
   found = await api('/api/backup/suggestions');
-  choice.replaceChildren(el('option', { value: '' }, found.length ? 'Bitte wählen' : 'Nichts gefunden, bitte den Pfad eintragen'),
+  choice.replaceChildren(el('option', { value: '' }, found.length ? t('Bitte wählen') : t('Nichts gefunden, bitte den Pfad eintragen')),
     ...Object.entries(KINDS).filter(([kind]) => found.some((f) => f.kind === kind)).map(([kind, label]) => el('optgroup', { label },
-      found.filter((f) => f.kind === kind).map((f) => el('option', { value: f.dir }, f.label)))));
+      found.filter((f) => f.kind === kind).map((f) => el('option', { value: f.dir }, tr(f.label))))));
 }
 
-function targetCard(t, change) {
-  const select = el('select', { 'aria-label': 'Sicherung' }, t.backups.map((name) => el('option', { value: name }, backupTime(name))));
+function targetCard(x, change) {
+  const select = el('select', { 'aria-label': t('Sicherung') }, x.backups.map((name) => el('option', { value: name }, backupTime(name))));
   const remove = () => {
-    if (confirm(`Nicht mehr nach „${t.folder}“ sichern? Vorhandene Sicherungen bleiben dort liegen.`)) {
-      change(`/api/backup/targets?${new URLSearchParams({ dir: t.dir })}`, { method: 'DELETE' });
+    if (confirm(t`Nicht mehr nach „${x.folder}“ sichern? Vorhandene Sicherungen bleiben dort liegen.`)) {
+      change(`/api/backup/targets?${new URLSearchParams({ dir: x.dir })}`, { method: 'DELETE' });
     }
   };
   const restore = async () => {
-    if (!confirm(`Stand vom ${backupTime(select.value)} wiederherstellen?\n\nAlles, was du seitdem in Druckregal eingetragen hast, wird ersetzt. Der jetzige Stand wird vorher in data/druckregal.db.vor-wiederherstellung abgelegt. Druckdateien werden nicht gelöscht oder überschrieben.`)) return;
-    toast('Stelle wieder her …');
+    if (!confirm(t`Stand vom ${backupTime(select.value)} wiederherstellen?\n\nAlles, was du seitdem in Druckregal eingetragen hast, wird ersetzt. Der jetzige Stand wird vorher in data/druckregal.db.vor-wiederherstellung abgelegt. Druckdateien werden nicht gelöscht oder überschrieben.`)) return;
+    toast(t('Stelle wieder her …'));
     try {
-      const r = await api('/api/backup/restore', { method: 'POST', json: { dir: t.dir, name: select.value } });
+      const r = await api('/api/backup/restore', { method: 'POST', json: { dir: x.dir, name: select.value } });
       await loadBackup();
-      toast(`Wiederhergestellt: ${r.prints} Drucke, ${r.spools} Spulen${r.files ? `, ${r.files} Druckdateien` : ''}`);
+      toast(t`Wiederhergestellt: ${r.prints} Drucke, ${r.spools} Spulen${r.files ? t`, ${r.files} Druckdateien` : ''}`);
     } catch (err) { report(err); }
   };
   return el('div', { className: 'print' },
-    el('strong', { className: 'path' }, t.folder),
-    el('div', { className: 'muted' }, t.last ? `Zuletzt gesichert: ${moment(t.last)}` : 'Noch nicht gesichert'),
-    t.error && el('div', { className: 'warn' }, `Letzter Versuch fehlgeschlagen: ${t.error}`),
+    el('strong', { className: 'path' }, x.folder),
+    el('div', { className: 'muted' }, x.last ? t`Zuletzt gesichert: ${moment(x.last)}` : t('Noch nicht gesichert')),
+    x.error && el('div', { className: 'warn' }, t`Letzter Versuch fehlgeschlagen: ${tr(x.error)}`),
     el('div', { className: 'actions' },
-      t.backups.length > 0 && [select, el('button', { onclick: restore }, 'Wiederherstellen')],
-      el('button', { className: 'danger', onclick: remove }, 'Ziel entfernen')));
+      x.backups.length > 0 && [select, el('button', { onclick: restore }, t('Wiederherstellen'))],
+      el('button', { className: 'danger', onclick: remove }, t('Ziel entfernen'))));
 }
 
 /* ---------- Historie ---------- */
 
 const MEASURES = {
-  count: ['Drucke', (v) => num(v, 0)], grams: ['Filament', (v) => `${num(v, 0)} g`],
-  minutes: ['Druckzeit', (v) => `${num(v / 60, 1)} h`], cost: ['Kosten', euro],
+  count: [t('Drucke'), (v) => num(v, 0)], grams: ['Filament', (v) => `${num(v, 0)} g`],
+  minutes: [t('Druckzeit'), (v) => `${num(v / 60, 1)} h`], cost: [t('Kosten'), euro],
 };
 let statPeriod = 'last';
 let statMeasure = 'count';
@@ -1185,16 +1188,16 @@ const percent = (v) => (v == null ? '–' : `${num(v * 100, 0)} %`);
 async function loadHistory() {
   const all = await api('/api/prints');
   if (!all.length) {
-    $('#history').replaceChildren(el('p', { className: 'muted' }, 'Noch keine Drucke eingetragen. Sobald du Drucke einträgst, siehst du hier auch die Statistik.'));
+    $('#history').replaceChildren(el('p', { className: 'muted' }, t('Noch keine Drucke eingetragen. Sobald du Drucke einträgst, siehst du hier auch die Statistik.')));
     return;
   }
-  const options = periods(all);
+  const options = periods(all, t('Letzte 12 Monate'));
   if (!options.some((o) => o.value === statPeriod)) statPeriod = 'last';
   const months = monthsOf(statPeriod);
   const prints = all.filter((p) => p.date.slice(0, 7) >= months[0] && p.date.slice(0, 7) <= months[11]);
   const total = summarize(prints);
   const redraw = () => loadHistory().catch(report);
-  const period = el('select', { 'aria-label': 'Zeitraum' }, options.map((o) => el('option', { value: o.value }, o.label)));
+  const period = el('select', { 'aria-label': t('Zeitraum') }, options.map((o) => el('option', { value: o.value }, o.label)));
   period.value = statPeriod;
   period.addEventListener('change', () => { statPeriod = period.value; redraw(); });
   const tile = (label, value, note) => el('div', { className: 'tile' }, el('small', {}, label), el('b', {}, value), note && el('small', {}, note));
@@ -1204,18 +1207,18 @@ async function loadHistory() {
       className: key === statMeasure ? 'active' : '', 'aria-pressed': key === statMeasure, onclick: () => { statMeasure = key; redraw(); },
     }, label))),
     el('div', { className: 'tiles' },
-      tile('Drucke', num(total.count, 0)),
-      tile('Druckzeit', `${num(total.minutes / 60, 1)} h`),
+      tile(t('Drucke'), num(total.count, 0)),
+      tile(t('Druckzeit'), `${num(total.minutes / 60, 1)} h`),
       tile('Filament', total.grams >= 1000 ? `${num(total.grams / 1000, 2)} kg` : `${num(total.grams, 0)} g`),
-      tile('Filamentkosten', euro(total.cost), total.unpriced > 0 && `${total.unpriced} ohne Preis`),
-      tile('Fehldrucke', percent(total.rate), total.finished > 0 && `${total.failed} von ${total.finished}`)),
+      tile(t('Filamentkosten'), euro(total.cost), total.unpriced > 0 && t`${total.unpriced} ohne Preis`),
+      tile(t('Fehldrucke'), percent(total.rate), total.finished > 0 && t`${total.failed} von ${total.finished}`)),
     monthChart(months, prints),
-    prints.length > 0 && statTable('Nach Material', groupBy(prints, 'material')),
-    prints.length > 0 && statTable('Nach Drucker', groupBy(prints, 'printer')),
-    el('h3', {}, 'Alle Drucke im Zeitraum'),
+    prints.length > 0 && statTable(t('Nach Material'), groupBy(prints, 'material', t('ohne Angabe'))),
+    prints.length > 0 && statTable(t('Nach Drucker'), groupBy(prints, 'printer', t('ohne Angabe'))),
+    el('h3', {}, t('Alle Drucke im Zeitraum')),
     ...(prints.length ? prints.map((p) => printCard(p, {
-      title: el('button', { onclick: () => openDetail(p.file_id).catch(report) }, p.file_name + (p.file_trashed ? ' (im Papierkorb)' : '')),
-    })) : [el('p', { className: 'muted' }, 'Keine Drucke in diesem Zeitraum.')]));
+      title: el('button', { onclick: () => openDetail(p.file_id).catch(report) }, p.file_name + (p.file_trashed ? t(' (im Papierkorb)') : '')),
+    })) : [el('p', { className: 'muted' }, t('Keine Drucke in diesem Zeitraum.'))]));
 }
 
 function monthChart(months, prints) {
@@ -1223,13 +1226,13 @@ function monthChart(months, prints) {
   const rows = months.map((month) => {
     const date = new Date(`${month}-01T00:00`);
     return {
-      short: date.toLocaleDateString('de-DE', { month: 'short' }), name: date.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }),
+      short: date.toLocaleDateString(locale, { month: 'short' }), name: date.toLocaleDateString(locale, { month: 'long', year: 'numeric' }),
       ...summarize(prints.filter((p) => p.date.startsWith(month))),
     };
   });
   const max = Math.max(...rows.map((r) => r[statMeasure]));
   return el('div', { className: 'chart' },
-    el('h3', {}, `${label} pro Monat`),
+    el('h3', {}, t`${label} pro Monat`),
     el('div', { className: 'columns' }, rows.map((r) => {
       const value = r[statMeasure];
       const bar = el('div', { className: 'bar' });
@@ -1240,12 +1243,12 @@ function monthChart(months, prints) {
         el('div', { className: 'tip' }, el('b', {}, format(value)), r.name,
           Object.entries(MEASURES).filter(([key]) => key !== statMeasure).map(([key, [name, show]]) => el('div', {}, `${show(r[key])} ${name}`))));
     })),
-    el('details', {}, el('summary', {}, 'Als Tabelle'), statTable('Monat', rows, false)));
+    el('details', {}, el('summary', {}, t('Als Tabelle')), statTable(t('Monat'), rows, false)));
 }
 
 function statTable(title, rows, heading = true) {
   return el('div', {}, heading && el('h3', {}, title), el('div', { className: 'table-wrap' }, el('table', {},
-    el('thead', {}, el('tr', {}, ['', 'Drucke', 'Druckzeit', 'Filament', 'Kosten', 'Fehlerquote'].map((h) => el('th', {}, h)))),
+    el('thead', {}, el('tr', {}, ['', t('Drucke'), t('Druckzeit'), 'Filament', t('Kosten'), t('Fehlerquote')].map((h) => el('th', {}, h)))),
     el('tbody', {}, rows.map((r) => el('tr', {}, el('td', {}, r.name), ['count', 'minutes', 'grams', 'cost'].map((key) => el('td', {}, MEASURES[key][1](r[key]))),
       el('td', {}, percent(r.rate))))))));
 }
@@ -1262,43 +1265,43 @@ async function loadTrash() {
     await loadTrash().catch(report);
   };
   const lost = files.reduce((n, f) => n + f.prints, 0);
-  const history = (n) => (n ? ` ${n} ${n === 1 ? 'Druck' : 'Drucke'} samt Fotos ${n === 1 ? 'verschwindet' : 'verschwinden'} dann auch aus der Historie.` : '');
+  const history = (n) => (!n ? '' : ` ${n === 1 ? t`${n} Druck samt Fotos verschwindet dann auch aus der Historie.` : t`${n} Drucke samt Fotos verschwinden dann auch aus der Historie.`}`);
   $('#trash').replaceChildren(
     el('div', { className: 'count-row' },
-      el('div', {}, el('h2', {}, 'Papierkorb'), el('span', { className: 'muted' }, files.length
-        ? `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} · ${size(files.reduce((n, f) => n + f.size, 0))}` : 'Der Papierkorb ist leer.')),
+      el('div', {}, el('h2', {}, t('Papierkorb')), el('span', { className: 'muted' }, files.length
+        ? `${nFiles(files.length)} · ${size(files.reduce((n, f) => n + f.size, 0))}` : t('Der Papierkorb ist leer.'))),
       el('div', { className: 'actions' },
-        el('button', { onclick: () => show('files') }, 'Zurück zu den Dateien'),
+        el('button', { onclick: () => show('files') }, t('Zurück zu den Dateien')),
         files.length > 0 && el('button', { className: 'danger', onclick: () => {
-          if (confirm(`${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} endgültig löschen? Das lässt sich nicht rückgängig machen.${history(lost)}`)) act('/api/trash', 'DELETE', 'Papierkorb geleert');
-        } }, 'Papierkorb leeren'))),
+          if (confirm(t`${nFiles(files.length)} endgültig löschen? Das lässt sich nicht rückgängig machen.${history(lost)}`)) act('/api/trash', 'DELETE', t('Papierkorb geleert'));
+        } }, t('Papierkorb leeren')))),
     ...files.map((f) => el('div', { className: 'print queue-item' },
       el('div', { className: 'preview' }, f.thumb ? thumbImg(f) : el('span', { className: 'muted' }, f.ext.toUpperCase())),
       el('div', {},
         el('strong', {}, f.name),
-        el('div', { className: 'muted' }, [`gelöscht am ${moment(f.trashed)}`, `aus ${f.from.split('/').slice(0, -1).join('/') || 'Hauptordner'}`,
-          size(f.size), f.prints && `${f.prints}× gedruckt`].filter(Boolean).join(' · ')),
-        !f.available && el('div', { className: 'warn' }, 'Die Datei selbst ist nicht mehr vorhanden.'),
+        el('div', { className: 'muted' }, [t`gelöscht am ${moment(f.trashed)}`, t`aus ${f.from.split('/').slice(0, -1).join('/') || t('Hauptordner')}`,
+          size(f.size), f.prints && t`${f.prints}× gedruckt`].filter(Boolean).join(' · ')),
+        !f.available && el('div', { className: 'warn' }, t('Die Datei selbst ist nicht mehr vorhanden.')),
         el('div', { className: 'actions' },
-          f.available && el('button', { onclick: () => act(`/api/trash/${f.id}/restore`, 'POST', `„${f.name}“ zurückgeholt`) }, 'Zurückholen'),
+          f.available && el('button', { onclick: () => act(`/api/trash/${f.id}/restore`, 'POST', t`„${f.name}“ zurückgeholt`) }, t('Zurückholen')),
           el('button', { className: 'danger', onclick: () => {
-            if (confirm(`„${f.name}“ endgültig löschen? Das lässt sich nicht rückgängig machen.${history(f.prints)}`)) act(`/api/trash/${f.id}`, 'DELETE', 'Endgültig gelöscht');
-          } }, 'Endgültig löschen'))))));
+            if (confirm(t`„${f.name}“ endgültig löschen? Das lässt sich nicht rückgängig machen.${history(f.prints)}`)) act(`/api/trash/${f.id}`, 'DELETE', t('Endgültig gelöscht'));
+          } }, t('Endgültig löschen')))))));
 }
 $('#open-trash').addEventListener('click', () => show('trash'));
 
 /* ---------- Updates ---------- */
 
 const BY_HAND = {
-  docker: 'In Docker aktualisierst du auf dem Server: im Ordner mit der docker-compose.yml „docker compose pull“ und danach „docker compose up -d“ ausführen.',
-  git: 'Dieser Ordner wird mit Git verwaltet. Führe dort „git pull“ und „npm install“ aus und starte Druckregal neu.',
-  manual: 'Lade die neue Version von GitHub, ersetze die Programmdateien und starte Druckregal neu. Die Ordner data und library bleiben, wie sie sind.',
+  docker: t('In Docker aktualisierst du auf dem Server: im Ordner mit der docker-compose.yml „docker compose pull“ und danach „docker compose up -d“ ausführen.'),
+  git: t('Dieser Ordner wird mit Git verwaltet. Führe dort „git pull“ und „npm install“ aus und starte Druckregal neu.'),
+  manual: t('Lade die neue Version von GitHub, ersetze die Programmdateien und starte Druckregal neu. Die Ordner data und library bleiben, wie sie sind.'),
 };
 
 function updateBar(s) {
   const bar = $('#update-bar');
   bar.hidden = !s.available || s.installing;
-  render(bar, s.available && el('span', {}, `Version ${s.available.version} ist da.`), el('button', { onclick: () => show('update') }, 'Ansehen'));
+  render(bar, s.available && el('span', {}, t`Version ${s.available.version} ist da.`), el('button', { onclick: () => show('update') }, t('Ansehen')));
 }
 
 async function loadUpdate(state) {
@@ -1309,32 +1312,32 @@ async function loadUpdate(state) {
     try { await loadUpdate(await api(url, options)); } catch (err) { report(err); await loadUpdate().catch(report); }
   };
   const install = async (event) => {
-    if (!confirm(`Version ${s.available.version} installieren? Druckregal startet dabei neu. Deine Datenbank wird vorher gesichert.`)) return;
+    if (!confirm(t`Version ${s.available.version} installieren? Druckregal startet dabei neu. Deine Datenbank wird vorher gesichert.`)) return;
     event.target.disabled = true;
-    event.target.textContent = 'Lade Update …';
+    event.target.textContent = t('Lade Update …');
     try {
       await api('/api/update/install', { method: 'POST' });
-      $('#update').replaceChildren(el('p', {}, 'Druckregal startet neu. Die Seite lädt gleich von selbst …'));
+      $('#update').replaceChildren(el('p', {}, t('Druckregal startet neu. Die Seite lädt gleich von selbst …')));
       await waitForRestart();
     } catch (err) { report(err); await loadUpdate().catch(report); }
   };
   const auto = el('input', { type: 'checkbox', checked: s.enabled, onchange: () => api('/api/update', { method: 'PATCH', json: { enabled: auto.checked } }).then(loadUpdate).catch(report) });
   render($('#update'),
     el('h2', {}, `Druckregal ${s.version}`),
-    s.result && el('p', { className: s.result.ok ? 'muted' : 'warn' }, s.result.ok ? `Version ${s.result.version} wurde installiert.` : `Update auf ${s.result.version}: ${s.result.error}`),
+    s.result && el('p', { className: s.result.ok ? 'muted' : 'warn' }, s.result.ok ? t`Version ${s.result.version} wurde installiert.` : t`Update auf ${s.result.version}: ${tr(s.result.error)}`),
     s.available && el('div', { className: 'notice' },
-      el('h3', {}, `Version ${s.available.version} ist da`),
+      el('h3', {}, t`Version ${s.available.version} ist da`),
       s.available.notes && el('div', { className: 'release-notes' }, s.available.notes),
       s.mode !== 'auto' && el('p', {}, BY_HAND[s.mode]),
       el('div', { className: 'actions' },
-        s.mode === 'auto' && el('button', { className: 'primary', disabled: s.installing, onclick: install }, s.installing ? 'Update läuft …' : 'Jetzt aktualisieren'),
-        el('a', { href: s.available.url, target: '_blank', rel: 'noopener noreferrer' }, 'Auf GitHub ansehen'))),
+        s.mode === 'auto' && el('button', { className: 'primary', disabled: s.installing, onclick: install }, s.installing ? t('Update läuft …') : t('Jetzt aktualisieren')),
+        el('a', { href: s.available.url, target: '_blank', rel: 'noopener noreferrer' }, t('Auf GitHub ansehen')))),
     ...(s.configured ? [
-      el('p', { className: 'muted' }, s.error ? `Letzte Prüfung fehlgeschlagen: ${s.error}`
-        : s.checked ? `Zuletzt geprüft am ${moment(s.checked)}.${s.available ? '' : ' Du hast die neueste Version.'}` : 'Noch nicht geprüft.'),
-      el('div', { className: 'actions' }, el('button', { onclick: run('/api/update/check', { method: 'POST' }) }, 'Jetzt prüfen')),
-      el('label', { className: 'check' }, auto, 'Einmal am Tag auf GitHub nach einer neuen Version suchen'),
-    ] : [el('p', { className: 'muted' }, 'Es ist noch keine Update-Quelle eingetragen, deshalb wird nicht nach neuen Versionen gesucht.')]));
+      el('p', { className: 'muted' }, s.error ? t`Letzte Prüfung fehlgeschlagen: ${tr(s.error)}`
+        : s.checked ? t`Zuletzt geprüft am ${moment(s.checked)}.${s.available ? '' : t(' Du hast die neueste Version.')}` : t('Noch nicht geprüft.')),
+      el('div', { className: 'actions' }, el('button', { onclick: run('/api/update/check', { method: 'POST' }) }, t('Jetzt prüfen'))),
+      el('label', { className: 'check' }, auto, t('Einmal am Tag auf GitHub nach einer neuen Version suchen')),
+    ] : [el('p', { className: 'muted' }, t('Es ist noch keine Update-Quelle eingetragen, deshalb wird nicht nach neuen Versionen gesucht.'))]));
 }
 
 async function waitForRestart() {
@@ -1344,7 +1347,7 @@ async function waitForRestart() {
     if (s?.result && !s.installing) return location.reload();
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  throw new Error('Druckregal meldet sich nicht. Bitte schau auf dem Rechner nach, auf dem es läuft');
+  throw new Error(t('Druckregal meldet sich nicht. Bitte schau auf dem Rechner nach, auf dem es läuft'));
 }
 
 const lookForUpdate = () => api('/api/update').then(updateBar).catch(() => {});
@@ -1383,14 +1386,14 @@ async function upload(files) {
   let done = 0;
   const errors = [];
   for (const file of files) {
-    toast(`Lade hoch (${done + errors.length + 1}/${files.length}): ${file.name}`);
+    toast(t`Lade hoch (${done + errors.length + 1}/${files.length}): ${file.name}`);
     try {
       await api(`/api/upload?${new URLSearchParams({ folder, name: file.name })}`, { method: 'PUT', body: file });
       done++;
     } catch (err) { errors.push(`${file.name}: ${err.message}`); }
   }
   await refresh();
-  toast(errors.length ? errors.join(' | ') : `${done} hochgeladen${folder ? ` nach ${folder}` : ''}`);
+  toast(errors.length ? errors.join(' | ') : t`${done} hochgeladen${folder ? t` nach ${folder}` : ''}`);
 }
 
 $('#upload').addEventListener('change', async (e) => {
@@ -1409,11 +1412,11 @@ window.addEventListener('drop', (e) => {
 });
 
 $('#scan').addEventListener('click', async () => {
-  toast('Lese Bibliothek ein …');
+  toast(t('Lese Bibliothek ein …'));
   try {
     const r = await api('/api/scan', { method: 'POST' });
     await refresh();
-    toast(`${r.total} Dateien: ${r.added} neu, ${r.updated} geändert, ${r.moved} verschoben, ${r.missing} fehlen`);
+    toast(t`${r.total} Dateien: ${r.added} neu, ${r.updated} geändert, ${r.moved} verschoben, ${r.missing} fehlen`);
   } catch (err) { report(err); }
 });
 
@@ -1434,7 +1437,7 @@ $('#f-folder').addEventListener('change', () => toggleFolderForm(false));
 $('#rename-folder').addEventListener('click', () => {
   renaming = $('#f-folder').value;
   $('#folder-name').value = renaming;
-  $('#folder-submit').textContent = 'Umbenennen';
+  $('#folder-submit').textContent = t('Umbenennen');
   toggleFolderForm(true);
   $('#folder-name').focus();
 });
@@ -1444,17 +1447,17 @@ $('#delete-folder').addEventListener('click', async () => {
   try {
     const { length } = await api(`/api/files?${new URLSearchParams({ folder })}`);
     if (!confirm(length
-      ? `Ordner „${folder}“ mit ${length} ${length === 1 ? 'Datei' : 'Dateien'} löschen, auch in Unterordnern? Die Dateien kommen in den Papierkorb.`
-      : `Leeren Ordner „${folder}“ löschen?`)) return;
+      ? t`Ordner „${folder}“ mit ${nFiles(length)} löschen, auch in Unterordnern? Die Dateien kommen in den Papierkorb.`
+      : t`Leeren Ordner „${folder}“ löschen?`)) return;
     await api(`/api/folders?${new URLSearchParams({ folder })}`, { method: 'DELETE' });
-    toast(`Ordner „${folder}“ gelöscht`);
+    toast(t`Ordner „${folder}“ gelöscht`);
   } catch (err) { report(err); }
   refresh();
 });
 
 $('#new-folder').addEventListener('click', () => {
   renaming = '';
-  $('#folder-submit').textContent = 'Anlegen';
+  $('#folder-submit').textContent = t('Anlegen');
   // im gewählten Ordner anlegen; für die oberste Ebene den Anfang einfach löschen
   const parent = $('#f-folder').value;
   $('#folder-name').value = parent ? `${parent}/` : '';
@@ -1473,7 +1476,7 @@ $('#folder-form').addEventListener('submit', async (event) => {
     $('#f-folder').value = folder;
     updateFolderButtons();
     await loadFiles();
-    toast(renaming ? `Ordner heißt jetzt „${folder}“` : `Ordner „${folder}“ angelegt`);
+    toast(renaming ? t`Ordner heißt jetzt „${folder}“` : t`Ordner „${folder}“ angelegt`);
   } catch (err) { report(err); }
 });
 

@@ -306,7 +306,7 @@ test('Statistik', () => {
   const s = summarize(list);
   assert.deepEqual([s.count, s.grams, s.minutes, s.cost, s.rate, s.unpriced], [3, 30, 0, 3, 0.5, 1]);
   assert.equal(summarize([]).rate, null);
-  assert.deepEqual(groupBy(list, 'material').map((g) => [g.name, g.count]), [['PLA', 2], ['ohne Angabe', 1]]);
+  assert.deepEqual(groupBy(list, 'material', 'ohne Angabe').map((g) => [g.name, g.count]), [['PLA', 2], ['ohne Angabe', 1]]);
 });
 
 test('alte Datenbank wird gesichert und umgestellt', async () => {

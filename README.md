@@ -1,140 +1,149 @@
 # Druckregal
 
-Webapp zum Verwalten von 3D-Druck-Dateien.
+[Deutsch](README.de.md)
 
-- 3D-Vorschau für STL, OBJ, 3MF und G-Code (Schicht für Schicht), Vorschaubilder automatisch
-- Ordner, Tags, Notizen, Suche und Filter
-- Mehrere Dateien auf einmal verschieben, taggen, einreihen oder löschen
-- Warteschlange mit Druckzeit und Filamentbedarf
-- Papierkorb, Einkaufsliste für Filament, Herkunft je Modell (Link, Ersteller, Lizenz)
-- Statistik: Drucke, Filament, Druckzeit, Kosten und Fehlerquote
-- Druck-Historie mit Drucker, Material, Verbrauch, Dauer, Ergebnis und Fotos
-- Druckzeit, Filamentverbrauch und Schichthöhe automatisch aus G-Code und 3MF
-- Projekte: STL, 3MF und G-Code eines Modells als ein Eintrag mit gemeinsamer Historie
-- Filamentlager mit Restmenge und Kosten je Druck
-- Drucker-Anbindung: Status, Hochladen und Druckstart für Bambu Lab, Klipper und OctoPrint
-- Upload per Drag & Drop **und** Einlesen vorhandener Ordner
-- Weitere Typen (STEP, BGCode, SCAD, F3D) werden verwaltet, aber nicht in 3D angezeigt
+A self-hosted web app for managing your 3D printing files. The name is German for “print shelf”.
 
-![Dateien](docs/dateien.png)
+- 3D preview for STL, OBJ, 3MF and G-code (layer by layer), with automatic thumbnails
+- Folders, tags, notes, search and filters
+- Move, tag, queue or delete several files at once
+- Print queue with print time and filament needed
+- Trash, filament shopping list, origin of each model (link, creator, license)
+- Statistics: prints, filament, print time, cost and failure rate
+- Print history with printer, material, usage, duration, result and photos
+- Print time, filament usage and layer height read automatically from G-code and 3MF
+- Projects: the STL, 3MF and G-code of one model as a single entry with a shared history
+- Filament inventory with remaining amount and cost per print
+- Printer connection: status, upload and print start for Bambu Lab, Klipper and OctoPrint
+- Upload by drag and drop **and** scanning of existing folders
+- Other types (STEP, BGCode, SCAD, F3D) are managed but not shown in 3D
+- Interface in English and German, switchable at the bottom of the page
 
-| 3D-Vorschau und Drucke | Statistik | Filament |
+The printer connection has only been tested with simulated printers so far. Feedback is welcome.
+
+![Files](docs/en/dateien.png)
+
+| 3D preview and prints | Statistics | Filament |
 |---|---|---|
-| ![Vorschau](docs/vorschau.png) | ![Statistik](docs/statistik.png) | ![Filament](docs/filament.png) |
+| ![Preview](docs/en/vorschau.png) | ![Statistics](docs/en/statistik.png) | ![Filament](docs/en/filament.png) |
 
-## Installieren
+<a name="installieren"></a>
 
-| | Geeignet für | Aktualisieren |
+## Installation
+
+| | Good for | Updating |
 |---|---|---|
-| [Mit Docker](#mit-docker) | NAS, Heimserver, Raspberry Pi (64 Bit) | zwei Befehle |
-| [Ohne Docker](#ohne-docker) | Windows, macOS, Linux | Knopf in der App |
+| [With Docker](#with-docker) | NAS, home server, Raspberry Pi (64-bit) | two commands |
+| [Without Docker](#without-docker) | Windows, macOS, Linux | a button in the app |
 
-### Mit Docker
+### With Docker
 
-Einen Ordner anlegen, die Datei [docker-compose.yml](docker-compose.yml) hineinlegen und dort ausführen:
+Create a folder, put [docker-compose.yml](docker-compose.yml) in it and run there:
 
 ```sh
 mkdir -p library data
 docker compose up -d
 ```
 
-`mkdir` ist wichtig: Sonst legt Docker die Ordner als root an, und die App darf nicht hineinschreiben.
-Dann `http://<server>:8080` öffnen.
+The `mkdir` matters: otherwise Docker creates the folders as root and the app cannot write to them.
+Then open `http://<server>:8080`.
 
-Eigene Pfade, Passwort und Benutzer lassen sich in einer Datei `.env` neben `docker-compose.yml` setzen:
+You can set your own paths, password, user and time zone in a file called `.env` next to `docker-compose.yml`:
 
 ```ini
-LIBRARY_PATH=/mnt/3d-dateien
+LIBRARY_PATH=/mnt/3d-files
 DATA_PATH=/opt/druckregal/data
-APP_PASSWORD=hier-ein-passwort
+APP_PASSWORD=choose-a-password
 PUID=1000
 PGID=1000
+TZ=Europe/London
 ```
 
-Die eigene PUID und PGID zeigt der Befehl `id`. Mit gesetztem `APP_PASSWORD` fragt der Browser nach einer Anmeldung
-(Benutzername beliebig). Ohne Passwort kann jeder im Heimnetz die App benutzen. Nicht ohne HTTPS ins Internet stellen.
+The `id` command shows your PUID and PGID. With `APP_PASSWORD` set, the browser asks for a login (any user name works).
+Without a password, anyone on your home network can use the app. Do not expose it to the internet without HTTPS.
 
-Aktualisieren:
+To update:
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
 
-### Ohne Docker
+### Without Docker
 
-1. [Node.js](https://nodejs.org) in Version 24 oder neuer installieren.
-2. Unter [Releases](https://github.com/futurelook/druckregal/releases/latest) „Source code (zip)“ laden und entpacken.
-3. In diesem Ordner ein Terminal öffnen und ausführen:
+1. Install [Node.js](https://nodejs.org) version 24 or newer.
+2. Under [Releases](https://github.com/futurelook/druckregal/releases/latest), download “Source code (zip)” and unpack it.
+3. Open a terminal in that folder and run:
 
 ```sh
 npm install --omit=dev
 npm start
 ```
 
-Dann `http://localhost:8080` öffnen. Die App läuft, solange das Terminal offen ist, und ist nur auf diesem Rechner
-erreichbar. Fürs Heimnetz die Umgebungsvariable `HOST=0.0.0.0` setzen, am besten zusammen mit `APP_PASSWORD`.
-Die Dateien liegen in `library`, die Datenbank in `data`.
+Then open `http://localhost:8080`. The app runs as long as the terminal is open and can only be reached from this
+computer. To use it on your home network, set the environment variable `HOST=0.0.0.0`, ideally together with
+`APP_PASSWORD`. Files are stored in `library`, the database in `data`.
 
-## Gut zu wissen
+## Good to know
 
-- Die Bibliothek wird alle 10 Minuten und über „Neu einlesen“ eingelesen.
-- Verschobene oder umbenannte Dateien werden am Inhalt erkannt, Tags und Historie bleiben.
-- Neue Ordner legst du über „Neuer Ordner“ an, Unterordner mit Schrägstrich (`Haushalt/Küche`).
-  Uploads landen im gerade gewählten Ordner.
-- **Ordner umbenennen oder löschen:** Ordner links wählen. Beim Umbenennen kannst du ihn auch verschieben (`Neu/Küche`).
-  Liegen darin Dateien, die Druckregal nicht kennt, wird der Ordner nicht gelöscht.
-- **Warteschlange:** „Gedruckt“ trägt ein Exemplar in die Historie ein. Die Spulen werden in der Reihenfolge der Liste
-  verplant.
-- „Löschen“ legt die Datei in den Papierkorb (`data/trash`), Tags und Historie bleiben. Erst „Endgültig löschen“ entfernt beides.
-- **Herkunft:** Ersteller und Lizenz liest die App aus 3MF-Dateien (z. B. von MakerWorld). Eigene Angaben gelten für das ganze Projekt.
-- **Backup:** Im Reiter „Backup“ ein oder mehrere Ziele eintragen (Festplatte, NAS, Ordner von OneDrive oder Google
-  Drive für Desktop). Gesichert wird täglich, solange die App läuft; Zugangscodes der Drucker sind nicht enthalten.
-  Jede Installation braucht ihr eigenes Ziel. Auf einem neuen Rechner dasselbe Ziel eintragen und „Wiederherstellen“.
-  Mit Docker muss das Ziel als weiteres Volume eingebunden sein, z. B. `/mnt/nas/backup:/backup`.
+- The library is scanned every 10 minutes and whenever you click “Rescan”.
+- Moved or renamed files are recognized by their content, so tags and history are kept.
+- Create folders with “New folder”, and subfolders with a slash (`Household/Kitchen`).
+  Uploads go into the folder that is currently selected.
+- **Renaming or deleting a folder:** select it on the left. Renaming can also move it (`New/Kitchen`).
+  If it contains files Druckregal does not know, the folder is not deleted.
+- **Queue:** “Printed” logs one copy in the history. Spools are allocated in the order of the list.
+- “Delete” moves a file to the trash (`data/trash`) and keeps its tags and history. Only “Delete permanently” removes both.
+- **Origin:** creator and license are read from 3MF files (e.g. from MakerWorld). What you enter yourself applies to the
+  whole project.
+- **Backup:** add one or more destinations in the “Backup” tab (hard drive, NAS, a OneDrive or Google Drive for desktop
+  folder). Backups run daily while the app is running; printer access codes are not included. Each installation needs its
+  own destination. On a new computer, add the same destination and click “Restore”.
+  With Docker, the destination has to be mounted as an additional volume, e.g. `/mnt/nas/backup:/backup`.
+- Prices are shown in euros.
 
 ## Updates
 
-Druckregal fragt einmal am Tag bei GitHub nach, ob es eine neue Version gibt, und zeigt dann oben einen Hinweis. Dabei
-werden keine Daten aus der App übertragen. Abschalten lässt sich das ganz unten unter „Version und Updates“.
+Once a day, Druckregal asks GitHub whether there is a new version and then shows a notice at the top. No data from the
+app is transmitted. You can turn this off at the bottom of the page under “Version and updates”.
 
-- **Ohne Docker:** „Jetzt aktualisieren“ sichert die Datenbank (`data/druckregal.db.vor-update-…`), tauscht die
-  Programmdateien aus und startet neu. Startet die neue Version nicht, kommt die alte samt Datenbank zurück.
-- **Docker oder Git:** Die App zeigt nur den Hinweis und die nötigen Befehle.
+- **Without Docker:** “Update now” backs up the database (`data/druckregal.db.vor-update-…`), replaces the program files
+  and restarts. If the new version does not start, the old one comes back together with its database.
+- **Docker or Git:** the app only shows the notice and the commands you need.
 
-## Druckdaten, Projekte, Filament
+## Print data, projects, filament
 
-- **Druckdaten** stammen aus dem Slicer. Cura nennt nur die Filamentlänge; das Gewicht wird dann mit 1,75 mm
-  Durchmesser geschätzt und mit „ca.“ gekennzeichnet (ohne Materialangabe wie PLA).
-- **Projekte** bündelst du in der Dateiansicht; Dateien mit ähnlichem Namen werden vorgeschlagen. Die Dateien
-  bleiben an ihrem Platz. Tags und Notizen gehören weiter zur einzelnen Datei.
-- **Filament:** Der Rest einer Spule sinkt mit jedem Druck, dem sie zugeordnet ist, auch bei „Läuft / offen“.
-  Nach einem Fehldruck den Verbrauch im Eintrag anpassen. Den Rest kannst du jederzeit von Hand setzen.
-- **Gewicht anpassen:** Rest direkt eingeben oder die Spule wiegen. Mit hinterlegtem Leergewicht rechnet die App den
-  Rest aus. „Gleiche Spule nochmal“ legt eine weitere Spule derselben Sorte an, leere Spulen kommen ins Archiv.
-- **Etiketten** (70 × 30 mm) tragen einen QR-Code, der die Spule öffnet. Trag dafür die Adresse ein, unter der die App
-  im Heimnetz erreichbar ist; `localhost` funktioniert auf dem Handy nicht.
-- Die App gleicht sich nicht mit Spoolman ab. Pflege den Bestand nur an einer Stelle.
-- Vor einer Umstellung der Datenbank legt die App eine Kopie an (`data/druckregal.db.vor-version-…`).
+- **Print data** comes from the slicer. Cura only states the filament length; the weight is then estimated for a diameter
+  of 1.75 mm and marked “approx.” (without a material such as PLA).
+- **Projects** are bundled in the file view; files with similar names are suggested. The files stay where they are.
+  Tags and notes still belong to the individual file.
+- **Filament:** the remaining amount goes down with every print assigned to a spool, including “Running / open”.
+  After a failed print, correct the usage in its entry. You can set the remaining amount by hand at any time.
+- **Adjust weight:** enter the remaining amount or weigh the spool. If the empty weight is known, the app works out the
+  rest. “Add another like this” adds a further spool of the same kind; empty spools go to the archive.
+- **Labels** (70 × 30 mm) carry a QR code that opens the spool. Enter the address at which the app can be reached on your
+  home network; `localhost` does not work on a phone.
+- The app does not sync with Spoolman. Keep your inventory in one place only.
+- Before changing the database format, the app makes a copy (`data/druckregal.db.vor-version-…`).
 
-## Drucker einrichten
+## Setting up printers
 
-Im Reiter „Drucker“ hinzufügen. Der Server muss den Drucker im Netzwerk erreichen. Am besten die IP-Adresse
-eintragen, Namen wie `octopi.local` funktionieren im Docker-Container meist nicht.
+Add them in the “Printers” tab. The server must be able to reach the printer on the network. It is best to enter the IP
+address, as names like `octopi.local` usually do not work inside a Docker container.
 
-| Typ | Nötig | Sendet |
+| Type | Required | Sends |
 |---|---|---|
-| Bambu Lab | IP-Adresse, Seriennummer, Zugangscode, SD-Karte | geslicte 3MF (`.gcode.3mf`) |
-| Klipper | Moonraker-Adresse, z. B. `http://192.168.1.50:7125` | G-Code |
-| OctoPrint | Adresse und API-Schlüssel | G-Code |
+| Bambu Lab | IP address, serial number, access code, SD card | sliced 3MF (`.gcode.3mf`) |
+| Klipper | Moonraker address, e.g. `http://192.168.1.50:7125` | G-code |
+| OctoPrint | address and API key | G-code |
 
-- Gesendet wird nur, wenn der Drucker frei ist. Ein gestarteter Druck landet als „Läuft / offen“ in der
-  Historie; das Ergebnis trägst du danach selbst ein.
-- **Bambu:** Neuere Firmware nimmt Druckbefehle nur im LAN-Modus mit Entwicklermodus an. Der LAN-Modus trennt
-  den Drucker von der Bambu-Cloud und der Handy-App.
-- **AMS:** Fächer in der Reihenfolge der Filamente im Projekt angeben, `0` für unbenutzte. Leer = externe Spule.
-- Zugangscodes liegen unverschlüsselt in der Datenbank im Datenordner. Wer die App öffnen kann, kann auch
-  drucken, daher am besten `APP_PASSWORD` setzen.
+- Files are only sent when the printer is free. A started print appears in the history as “Running / open”; you enter the
+  result yourself afterwards.
+- **Bambu:** recent firmware only accepts print commands in LAN mode with developer mode. LAN mode disconnects the printer
+  from the Bambu cloud and the mobile app.
+- **AMS:** list the slots in the order of the filaments in the project, `0` for unused ones. Empty = external spool.
+- Access codes are stored unencrypted in the database in the data folder. Anyone who can open the app can also print, so
+  it is best to set `APP_PASSWORD`.
 
 ## Tests
 
@@ -142,8 +151,9 @@ eintragen, Namen wie `octopi.local` funktionieren im Docker-Container meist nich
 npm test
 ```
 
-Wie eine neue Version entsteht, steht in [docs/VEROEFFENTLICHEN.md](docs/VEROEFFENTLICHEN.md).
+How a new version is made is described in [docs/VEROEFFENTLICHEN.md](docs/VEROEFFENTLICHEN.md) (German). Translations are
+in [public/en.js](public/en.js).
 
-## Lizenz
+## License
 
 [MIT](LICENSE)
