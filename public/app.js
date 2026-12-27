@@ -549,6 +549,32 @@ async function shrink(photo) {
   } catch { return photo; }
 }
 
+const photoInput = (onchange) => el('label', { className: 'button' }, t('Foto hinzufügen'),
+  el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange }));
+
+// Fotos für eine Spule, die es noch nicht gibt: erst nur vormerken, hochladen nach dem Speichern
+function photoPicker(max) {
+  const files = [];
+  const box = el('div', {});
+  const draw = () => box.replaceChildren(...[
+    el('h3', {}, t`Fotos (${files.length} von ${max})`),
+    el('div', { className: 'photos' }, files.map((file) => {
+      const src = URL.createObjectURL(file);
+      const done = () => URL.revokeObjectURL(src);
+      return el('figure', {}, el('img', { src, alt: t('Foto der Spule'), onload: done, onerror: done }),
+        el('button', { type: 'button', title: t('Foto löschen'), 'aria-label': t('Foto löschen'), onclick: () => { files.splice(files.indexOf(file), 1); draw(); } }, '×'));
+    })),
+    files.length < max && photoInput((event) => {
+      const chosen = [...event.target.files];
+      if (files.length + chosen.length > max) toast(tr('Je Spule sind höchstens 4 Fotos möglich'));
+      files.push(...chosen.slice(0, max - files.length));
+      draw();
+    }),
+  ].filter(Boolean));
+  draw();
+  return { box, files };
+}
+
 function photoButton(url, changed, prepare = (photo) => photo) {
   const add = async (event) => {
     const input = event.target;
@@ -563,8 +589,7 @@ function photoButton(url, changed, prepare = (photo) => photo) {
     await changed();
     if (failed) report(failed);
   };
-  return el('label', { className: 'button' }, t('Foto hinzufügen'),
-    el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: add }));
+  return photoInput(add);
 }
 
 function printCard(p, { edit, changed, title }) {
@@ -1036,15 +1061,26 @@ async function editSpool(s, template = {}, bought = []) {
     notes: el('textarea', { rows: 2, value: start.notes ?? '' }),
   };
   if (!s) inputs.remaining = el('input', { type: 'number', min: 0, step: 'any', placeholder: t('leer = voll') });
+  const photos = s ? null : photoPicker(MAX_SPOOL_PHOTOS);
   const submit = async (event) => {
     event.preventDefault();
+    const button = event.submitter ?? event.target.querySelector('button.primary');
+    if (button.disabled) return;
+    button.disabled = true; // sonst legt ein zweiter Klick während des Hochladens noch eine Spule an
     const json = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.value]));
     try {
       const saved = await api(s ? `/api/spools/${s.id}` : '/api/spools', { method: s ? 'PATCH' : 'POST', json });
       for (const b of bought) await api(`/api/spools/${b.id}`, { method: 'PATCH', json: { shop: 0 } });
+      let failed = null; // die Spule ist schon gespeichert, fehlende Fotos lassen sich in ihrer Ansicht nachholen
+      try {
+        for (const photo of photos?.files ?? []) {
+          const body = await shrink(photo);
+          await api(`/api/spools/${saved.id}/photos`, { method: 'PUT', body, type: body.type });
+        }
+      } catch (err) { failed = err; }
       await openSpool(saved.id);
-      toast(t('Gespeichert'));
-    } catch (err) { report(err); }
+      if (failed) report(failed); else toast(t('Gespeichert'));
+    } catch (err) { report(err); } finally { button.disabled = false; }
   };
   showDialog(
     dialogHead(el('h2', {}, s ? t`${s.name} bearbeiten` : t('Neue Spule'))),
@@ -1059,6 +1095,7 @@ async function editSpool(s, template = {}, bought = []) {
         inputs.remaining && field(t('Jetziger Rest (g)'), inputs.remaining), field(t('Preis (€)'), inputs.price), field(t('Leergewicht der Spule (g)'), inputs.tare)),
       el('div', { className: 'row' }, field(t('Ort'), inputs.location), field(t('Chargennummer'), inputs.batch), field(t('Artikelnummer'), inputs.article)),
       field(t('Notizen'), inputs.notes),
+      photos?.box,
       datalist('dl-brands', known('brand')),
       datalist('dl-spool-materials', known('material', ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'])),
       datalist('dl-locations', known('location')),
