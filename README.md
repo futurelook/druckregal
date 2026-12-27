@@ -33,7 +33,7 @@ The printer connection has only been tested with simulated printers so far. Feed
 
 | | Good for | Updating |
 |---|---|---|
-| [With Docker](#with-docker) | NAS, home server, Raspberry Pi (64-bit) | two commands |
+| [With Docker](#with-docker) | NAS, home server, Raspberry Pi (64-bit) | one command |
 | [Without Docker](#without-docker) | Windows, macOS, Linux | a button in the app |
 
 ### With Docker
@@ -41,12 +41,13 @@ The printer connection has only been tested with simulated printers so far. Feed
 Create a folder, put [docker-compose.yml](docker-compose.yml) in it and run there:
 
 ```sh
-mkdir -p library data
 docker compose up -d
 ```
 
-The `mkdir` matters: otherwise Docker creates the folders as root and the app cannot write to them.
-Then open `http://<server>:8080`.
+Then open `http://<server>:8080`. The folders `library` and `data` are created next to the file.
+
+**Arcane, Portainer and similar:** create a new project (stack), paste the contents of `docker-compose.yml` and start it.
+Replace `./library` and `./data` with full paths such as `/opt/druckregal/library` so you can find the folders easily.
 
 You can set your own paths, password, user and time zone in a file called `.env` next to `docker-compose.yml`:
 
@@ -59,7 +60,12 @@ PGID=1000
 TZ=Europe/London
 ```
 
-The `id` command shows your PUID and PGID. With `APP_PASSWORD` set, the browser asks for a login (any user name works).
+The app runs as the user PUID:PGID; the `id` command shows yours. At startup, the container gives this user the data folder
+and, if it belongs to root, the library folder itself. Files already in your library are left unchanged.
+If the log says that Druckregal cannot write to a folder (common with NAS shares), it also shows the command that fixes it.
+If your compose file still contains a `user:` line from version 1.2.0 or older, permissions are only checked, not changed.
+
+With `APP_PASSWORD` set, the browser asks for a login (any user name works).
 Without a password, anyone on your home network can use the app. Do not expose it to the internet without HTTPS.
 
 To update:

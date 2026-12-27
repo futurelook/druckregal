@@ -29,7 +29,7 @@ Webapp zum Verwalten von 3D-Druck-Dateien.
 
 | | Geeignet für | Aktualisieren |
 |---|---|---|
-| [Mit Docker](#mit-docker) | NAS, Heimserver, Raspberry Pi (64 Bit) | zwei Befehle |
+| [Mit Docker](#mit-docker) | NAS, Heimserver, Raspberry Pi (64 Bit) | ein Befehl |
 | [Ohne Docker](#ohne-docker) | Windows, macOS, Linux | Knopf in der App |
 
 ### Mit Docker
@@ -37,12 +37,14 @@ Webapp zum Verwalten von 3D-Druck-Dateien.
 Einen Ordner anlegen, die Datei [docker-compose.yml](docker-compose.yml) hineinlegen und dort ausführen:
 
 ```sh
-mkdir -p library data
 docker compose up -d
 ```
 
-`mkdir` ist wichtig: Sonst legt Docker die Ordner als root an, und die App darf nicht hineinschreiben.
-Dann `http://<server>:8080` öffnen.
+Dann `http://<server>:8080` öffnen. Die Ordner `library` und `data` entstehen neben der Datei.
+
+**Arcane, Portainer und ähnliche:** ein neues Projekt (Stack) anlegen, den Inhalt von `docker-compose.yml` einfügen und
+starten. Statt `./library` und `./data` am besten volle Pfade wie `/opt/druckregal/library` eintragen, dann findest du die
+Ordner leicht wieder.
 
 Eigene Pfade, Passwort und Benutzer lassen sich in einer Datei `.env` neben `docker-compose.yml` setzen:
 
@@ -55,7 +57,12 @@ PGID=1000
 TZ=Europe/Berlin
 ```
 
-Die eigene PUID und PGID zeigt der Befehl `id`. Mit gesetztem `APP_PASSWORD` fragt der Browser nach einer Anmeldung
+Die App läuft als Benutzer PUID:PGID, den eigenen zeigt der Befehl `id`. Beim Start übergibt der Container diesem Benutzer
+den Datenordner und, falls er root gehört, den Bibliotheksordner selbst. Vorhandene Dateien in der Bibliothek bleiben unverändert.
+Steht im Log, dass Druckregal in einen Ordner nicht schreiben darf (häufig bei NAS-Freigaben), steht der passende Befehl dabei.
+Enthält deine Compose-Datei noch eine Zeile `user:` (bis Version 1.2.0), werden die Rechte nur geprüft, nicht geändert.
+
+Mit gesetztem `APP_PASSWORD` fragt der Browser nach einer Anmeldung
 (Benutzername beliebig). Ohne Passwort kann jeder im Heimnetz die App benutzen. Nicht ohne HTTPS ins Internet stellen.
 
 Aktualisieren:

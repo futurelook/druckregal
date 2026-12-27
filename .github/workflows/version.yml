@@ -36,6 +36,13 @@ jobs:
           curl -fs http://localhost:8080/vendor/build/three.module.js -o /dev/null
           curl -fs -X PUT -H 'x-druckregal: 1' --data-binary 'G28' 'http://localhost:8080/api/upload?folder=&name=probe.gcode'
           docker exec probe test -f /library/probe.gcode
+      - name: Ordner, die root gehören
+        run: |
+          sudo mkdir -p /tmp/r/library /tmp/r/data
+          docker run -d --name rechte -p 8081:8080 -v /tmp/r/library:/library -v /tmp/r/data:/data probe
+          for i in $(seq 30); do curl -fs http://localhost:8081/api/update -o /dev/null && break; sleep 1; done
+          curl -fs -X PUT -H 'x-druckregal: 1' --data-binary 'G28' 'http://localhost:8081/api/upload?folder=&name=probe.gcode'
+          test "$(stat -c %u /tmp/r/data/druckregal.db /tmp/r/library/probe.gcode | sort -u)" = 1000
       - name: Image hochladen
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"

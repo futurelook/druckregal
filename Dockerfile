@@ -13,7 +13,7 @@ COPY server ./server
 COPY public ./public
 COPY --from=build --chown=node:node /empty/ /
 ENV DRUCKREGAL_DOCKER=1 LIBRARY_DIR=/library DATA_DIR=/data HOST=0.0.0.0 PORT=8080
-USER node
+# Startet als root, richtet die Rechte der Ordner ein und läuft dann als PUID:PGID weiter (server/docker.js)
 EXPOSE 8080
 HEALTHCHECK --interval=30s CMD node -e "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"
-CMD ["node", "server/main.js"]
+CMD ["node", "server/docker.js"]
