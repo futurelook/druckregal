@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const VERSION = 5;
+export const VERSION = 6;
 
 export function openDb(file) {
   const isNew = !existsSync(file);
@@ -147,6 +147,18 @@ export function openDb(file) {
       ALTER TABLE files ADD COLUMN license    TEXT NOT NULL DEFAULT '';
       ALTER TABLE spools ADD COLUMN shop      INTEGER;                   -- Einkaufsliste: 1 ja, 0 nein, leer = wenn fast leer
       PRAGMA user_version = 5;
+      COMMIT;
+    `);
+  }
+  if (version < 6) {
+    db.exec(`
+      BEGIN;
+      CREATE TABLE spool_photos (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        spool_id INTEGER NOT NULL REFERENCES spools(id) ON DELETE CASCADE,
+        file     TEXT NOT NULL                                           -- Name in data/photos
+      );
+      PRAGMA user_version = 6;
       COMMIT;
     `);
   }

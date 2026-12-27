@@ -12,7 +12,7 @@ const SUBFOLDER = 'Druckregal-Backup';
 const KEEP_DAYS = 14;
 const NAME = /^druckregal-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})(?:-\d{2})?\.db$/;
 // Reihenfolge: erst die Tabellen, auf die andere verweisen
-const TABLES = ['projects', 'spools', 'printers', 'files', 'tags', 'prints', 'photos', 'queue'];
+const TABLES = ['projects', 'spools', 'printers', 'files', 'tags', 'prints', 'photos', 'spool_photos', 'queue'];
 
 const today = () => new Date().toLocaleDateString('sv-SE');
 const isDir = (dir) => stat(dir).then((s) => s.isDirectory(), () => false);

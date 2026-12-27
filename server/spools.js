@@ -16,6 +16,7 @@ const COLUMNS = ['name', ...Object.keys(TEXTS), 'hex', 'weight', 'correction', .
 const round1 = (v) => Math.round(v * 10) / 10;
 const densityOf = (s) => s.density || DENSITY[s.material.toUpperCase().split(/[\s-]/)[0]] || DENSITY.PLA;
 
+const MAX_PHOTOS = 4;
 const LOW = 0.1; // unter 10 % gilt eine Spule als fast leer
 
 function present({ correction, ...s }) {
@@ -37,6 +38,9 @@ function amount(value, label) {
 }
 
 export function createSpools(db) {
+  const photosOf = db.prepare('SELECT id, file FROM spool_photos WHERE spool_id = ? ORDER BY id');
+  const show = (row) => ({ ...present(row), photos: photosOf.all(row.id).map((p) => p.id) });
+
   function get(id) {
     const row = db.prepare(`${QUERY} WHERE s.id = ?`).get(Number(id));
     if (!row) throw new HttpError(404, 'Spule nicht gefunden');
@@ -65,19 +69,29 @@ export function createSpools(db) {
     const values = COLUMNS.map((c) => row[c]);
     if (old) {
       db.prepare(`UPDATE spools SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...values, old.id);
-      return present(get(old.id));
+      return show(get(old.id));
     }
     const { lastInsertRowid } = db.prepare(`INSERT INTO spools (${COLUMNS.join(', ')}, created)
       VALUES (${COLUMNS.map(() => '?').join(', ')}, ?)`).run(...values, new Date().toLocaleDateString('sv-SE'));
-    return present(get(lastInsertRowid));
+    return show(get(lastInsertRowid));
   }
 
   return {
-    get: (id) => present(get(id)),
-    list: () => db.prepare(`${QUERY} ORDER BY s.archived, s.material, s.name, s.id`).all().map(present),
+    get: (id) => show(get(id)),
+    list: () => db.prepare(`${QUERY} ORDER BY s.archived, s.material, s.name, s.id`).all().map(show),
     create: (body) => save(body),
     update: (id, body) => save(body, get(id)),
-    remove: (id) => db.prepare('DELETE FROM spools WHERE id = ?').run(get(id).id),
+    // Liefert die Namen der Fotodateien, die danach gelöscht werden können
+    remove(id) {
+      const spool = get(id);
+      const photos = photosOf.all(spool.id);
+      db.prepare('DELETE FROM spools WHERE id = ?').run(spool.id);
+      return photos;
+    },
+    addPhoto(id, file) {
+      if (photosOf.all(get(id).id).length >= MAX_PHOTOS) throw new HttpError(409, 'Je Spule sind höchstens 4 Fotos möglich');
+      db.prepare('INSERT INTO spool_photos (spool_id, file) VALUES (?, ?)').run(Number(id), file);
+    },
 
     // Wird eine Datei samt Historie gelöscht, bleibt das Filament trotzdem verbraucht.
     // Vor dem Löschen aufrufen; das Ergebnis danach ausführen.

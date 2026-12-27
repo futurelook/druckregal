@@ -171,6 +171,15 @@ export async function createApp({ libraryDir, dataDir, password = '', maxUploadM
     return fields;
   };
 
+  async function savePhoto(req, name) {
+    const ext = PHOTO_TYPES[req.headers['content-type']];
+    if (!ext) throw new HttpError(415, 'Nur JPG, PNG oder WebP');
+    const data = await readBody(req, 25 * 1024 * 1024);
+    const file = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    await writeFile(path.join(photoDir, file), data);
+    return file;
+  }
+
   async function removePhotos(rows) {
     for (const r of rows) await rm(path.join(photoDir, r.file), { force: true });
   }
@@ -514,11 +523,7 @@ export async function createApp({ libraryDir, dataDir, password = '', maxUploadM
 
     ['PUT', /^\/api\/prints\/(\d+)\/photos$/, async (req, res, [id]) => {
       const print = getPrint(id);
-      const ext = PHOTO_TYPES[req.headers['content-type']];
-      if (!ext) throw new HttpError(415, 'Nur JPG, PNG oder WebP');
-      const data = await readBody(req, 25 * 1024 * 1024);
-      const file = `${print.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      await writeFile(path.join(photoDir, file), data);
+      const file = await savePhoto(req, print.id);
       db.prepare('INSERT INTO photos (print_id, file) VALUES (?, ?)').run(print.id, file);
       send(res, 201);
     }],
@@ -553,8 +558,18 @@ export async function createApp({ libraryDir, dataDir, password = '', maxUploadM
       send(res, 200, { ...spool, history });
     }],
     ['PATCH', /^\/api\/spools\/(\d+)$/, async (req, res, [id]) => send(res, 200, spools.update(id, await readJson(req)))],
-    ['DELETE', /^\/api\/spools\/(\d+)$/, (req, res, [id]) => {
-      spools.remove(id);
+    ['PUT', /^\/api\/spools\/(\d+)\/photos$/, async (req, res, [id]) => {
+      spools.get(id);
+      const file = await savePhoto(req, `spule-${id}`);
+      try { spools.addPhoto(id, file); } catch (err) {
+        await removePhotos([{ file }]);
+        throw err;
+      }
+      send(res, 201);
+    }],
+
+    ['DELETE', /^\/api\/spools\/(\d+)$/, async (req, res, [id]) => {
+      await removePhotos(spools.remove(id));
       send(res, 200);
     }],
 
@@ -630,19 +645,23 @@ export async function createApp({ libraryDir, dataDir, password = '', maxUploadM
       send(res, 200, detail(row.id));
     }],
 
-    ['GET', /^\/api\/photos\/(\d+)$/, async (req, res, [id]) => {
-      const row = db.prepare('SELECT file FROM photos WHERE id = ?').get(Number(id));
-      if (!row) throw new HttpError(404, 'Foto nicht gefunden');
-      await sendFile(res, path.join(photoDir, row.file));
-    }],
-
-    ['DELETE', /^\/api\/photos\/(\d+)$/, async (req, res, [id]) => {
-      const row = db.prepare('SELECT file FROM photos WHERE id = ?').get(Number(id));
-      if (!row) throw new HttpError(404, 'Foto nicht gefunden');
-      db.prepare('DELETE FROM photos WHERE id = ?').run(Number(id));
-      await removePhotos([row]);
-      send(res, 200);
-    }],
+    ...[['photos', 'photos'], ['spool-photos', 'spool_photos']].flatMap(([url, table]) => {
+      const pattern = new RegExp(`^/api/${url}/(\\d+)$`);
+      const find = (id) => {
+        const row = db.prepare(`SELECT file FROM ${table} WHERE id = ?`).get(Number(id));
+        if (!row) throw new HttpError(404, 'Foto nicht gefunden');
+        return row;
+      };
+      return [
+        ['GET', pattern, (req, res, [id]) => sendFile(res, path.join(photoDir, find(id).file))],
+        ['DELETE', pattern, async (req, res, [id]) => {
+          const row = find(id);
+          db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(Number(id));
+          await removePhotos([row]);
+          send(res, 200);
+        }],
+      ];
+    }),
   ];
 
   async function handle(req, res) {

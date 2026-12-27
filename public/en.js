@@ -216,7 +216,10 @@ export const texts = {
   'im Archiv': 'archived',
   '{0} g von {1} g · {2} m': '{0} g of {1} g · {2} m',
   ' {0} Drucke verlieren dann Spule und Kosten. Für leere Spulen besser das Archiv nutzen.': ' Prints that would lose their spool and cost: {0}. For empty spools, use the archive instead.',
-  'Spule „{0}“ endgültig löschen?{1}': 'Permanently delete spool “{0}”?{1}',
+  'Spule „{0}“ endgültig löschen?{1}{2}': 'Permanently delete spool “{0}”?{1}{2}',
+  ' Auch ihre Fotos werden gelöscht.': ' Its photos will be deleted as well.',
+  'Fotos ({0} von {1})': 'Photos ({0} of {1})',
+  'Foto der Spule': 'Photo of the spool',
   'Gewicht anpassen': 'Adjust weight',
   'Gleiche Spule nochmal': 'Add another like this',
   'Etikett drucken': 'Print label',
@@ -301,7 +304,7 @@ export const texts = {
   'Sichere …': 'Backing up …',
   '{0} von {1} Zielen fehlgeschlagen': '{0} of {1} destinations failed',
   'Backup fertig': 'Backup complete',
-  'Druckregal sichert einmal am Tag Spulen, Historie, Tags, Notizen, Projekte, Warteschlange und Druckfotos. Es bleiben die letzten {0} Tage erhalten. Die Zugangscodes deiner Drucker sind nicht enthalten.': 'Once a day, Druckregal backs up spools, history, tags, notes, projects, the queue and print photos. The last {0} days are kept. The access codes of your printers are not included.',
+  'Druckregal sichert einmal am Tag Spulen, Historie, Tags, Notizen, Projekte, Warteschlange und Fotos. Es bleiben die letzten {0} Tage erhalten. Die Zugangscodes deiner Drucker sind nicht enthalten.': 'Once a day, Druckregal backs up spools, history, tags, notes, projects, the queue and photos. The last {0} days are kept. The access codes of your printers are not included.',
   'Jetzt sichern': 'Back up now',
   'Ziel hinzufügen': 'Add destination',
   'Auch die Druckdateien sichern (STL, 3MF, G-Code), braucht deutlich mehr Platz': 'Also back up the print files (STL, 3MF, G-code), needs much more space',
@@ -494,6 +497,7 @@ export const messages = {
   'Rest': 'Remaining amount',
   'Name oder Material fehlt': 'Name or material missing',
   'Gewicht fehlt': 'Weight missing',
+  'Je Spule sind höchstens 4 Fotos möglich': 'Each spool can have up to 4 photos',
 
   // Drucker
   'Drucker nicht erreichbar': 'Printer cannot be reached',

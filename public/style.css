@@ -172,6 +172,7 @@ progress { width: 100%; accent-color: var(--accent); }
 .spool-filter input[type=search] { flex: 1; min-width: 11rem; }
 .spool-card { display: flex; gap: .8rem; align-items: center; width: 100%; text-align: left; }
 .spool-card > div { flex: 1; min-width: 0; }
+.spool-photo { width: 3.6rem; height: 3.6rem; object-fit: cover; border-radius: 8px; flex: none; }
 .spool-title { display: flex; gap: .8rem; align-items: center; }
 .spool-body { padding: 1rem; }
 .spool-rest { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; margin-top: 1rem; }

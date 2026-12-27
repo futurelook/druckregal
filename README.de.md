@@ -13,7 +13,7 @@ Webapp zum Verwalten von 3D-Druck-Dateien.
 - Druck-Historie mit Drucker, Material, Verbrauch, Dauer, Ergebnis und Fotos
 - Druckzeit, Filamentverbrauch und Schichthöhe automatisch aus G-Code und 3MF
 - Projekte: STL, 3MF und G-Code eines Modells als ein Eintrag mit gemeinsamer Historie
-- Filamentlager mit Restmenge und Kosten je Druck
+- Filamentlager mit Restmenge, Kosten je Druck und bis zu 4 Fotos je Spule
 - Drucker-Anbindung: Status, Hochladen und Druckstart für Bambu Lab, Klipper und OctoPrint
 - Upload per Drag & Drop **und** Einlesen vorhandener Ordner
 - Weitere Typen (STEP, BGCode, SCAD, F3D) werden verwaltet, aber nicht in 3D angezeigt

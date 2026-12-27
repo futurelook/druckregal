@@ -13,7 +13,7 @@ A self-hosted web app for managing your 3D printing files. The name is German fo
 - Print history with printer, material, usage, duration, result and photos
 - Print time, filament usage and layer height read automatically from G-code and 3MF
 - Projects: the STL, 3MF and G-code of one model as a single entry with a shared history
-- Filament inventory with remaining amount and cost per print
+- Filament inventory with remaining amount, cost per print and up to 4 photos per spool
 - Printer connection: status, upload and print start for Bambu Lab, Klipper and OctoPrint
 - Upload by drag and drop **and** scanning of existing folders
 - Other types (STEP, BGCode, SCAD, F3D) are managed but not shown in 3D

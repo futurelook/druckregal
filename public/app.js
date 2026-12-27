@@ -521,20 +521,53 @@ function printForm(file, print, spools, cancel) {
       el('button', { type: 'button', onclick: cancel }, t('Abbrechen'))));
 }
 
-function printCard(p, { edit, changed, title }) {
-  const addPhotos = async (event) => {
-    try {
-      for (const photo of event.target.files) {
-        await api(`/api/prints/${p.id}/photos`, { method: 'PUT', body: photo, type: photo.type });
-      }
-    } catch (err) { report(err); }
-    changed();
-  };
-  const removePhoto = (id) => async () => {
+// `changed` fehlt, wenn die Fotos nur gezeigt werden
+function photoStrip(ids, url, alt, changed) {
+  const remove = async (id) => {
     if (!confirm(t('Foto endgültig löschen?'))) return;
-    await api(`/api/photos/${id}`, { method: 'DELETE' }).catch(report);
-    changed();
+    const failed = await api(`${url}/${id}`, { method: 'DELETE' }).then(() => null, (err) => err);
+    await changed(); // zeichnet den Dialog neu, eine Meldung käme sonst abhanden
+    if (failed) report(failed);
   };
+  return el('div', { className: 'photos' }, ids.map((id) => el('figure', {},
+    el('a', { href: `${url}/${id}`, target: '_blank' }, el('img', { src: `${url}/${id}`, alt })),
+    changed && el('button', { title: t('Foto löschen'), 'aria-label': t('Foto löschen'), onclick: () => remove(id) }, '×'))));
+}
+
+// Handyfotos sind oft mehrere MB groß. Lässt sich ein Bild nicht verkleinern, geht das Original hoch.
+async function shrink(photo) {
+  try {
+    const image = await createImageBitmap(photo);
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    if (scale === 1 && photo.size < 1024 * 1024) return photo;
+    const canvas = new OffscreenCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = '#fff'; // JPEG kennt keine Transparenz
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  } catch { return photo; }
+}
+
+function photoButton(url, changed, prepare = (photo) => photo) {
+  const add = async (event) => {
+    const input = event.target;
+    input.disabled = true;
+    let failed = null;
+    try {
+      for (const photo of input.files) {
+        const body = await prepare(photo);
+        await api(url, { method: 'PUT', body, type: body.type });
+      }
+    } catch (err) { failed = err; }
+    await changed();
+    if (failed) report(failed);
+  };
+  return el('label', { className: 'button' }, t('Foto hinzufügen'),
+    el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: add }));
+}
+
+function printCard(p, { edit, changed, title }) {
   const removePrint = async () => {
     if (!confirm(t`Druck vom ${day(p.date)} samt Fotos endgültig löschen?`)) return;
     await api(`/api/prints/${p.id}`, { method: 'DELETE' }).catch(report);
@@ -550,12 +583,9 @@ function printCard(p, { edit, changed, title }) {
         p.spool_name && t`Spule: ${p.spool_name}`, p.cost != null && euro(p.cost)].filter(Boolean).join(' · ')),
     p.settings && el('p', {}, p.settings),
     p.notes && el('p', {}, p.notes),
-    el('div', { className: 'photos' }, p.photos.map((id) => el('figure', {},
-      el('a', { href: `/api/photos/${id}`, target: '_blank' }, el('img', { src: `/api/photos/${id}`, alt: t('Druckfoto') })),
-      edit && el('button', { title: t('Foto löschen'), onclick: removePhoto(id) }, '×')))),
+    photoStrip(p.photos, '/api/photos', t('Druckfoto'), edit && changed),
     edit && el('div', { className: 'actions' },
-      el('label', { className: 'button' }, t('Foto hinzufügen'),
-        el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true, onchange: addPhotos })),
+      photoButton(`/api/prints/${p.id}/photos`, changed),
       el('button', { onclick: () => edit(p) }, t('Bearbeiten')),
       el('button', { className: 'danger', onclick: removePrint }, t('Löschen'))));
 }
@@ -829,7 +859,8 @@ function spoolCard(s) {
       el('div', { className: 'muted' }, [s.material, s.location && t`Ort: ${s.location}`,
         s.last_used && t`${when(s.last_used)} benutzt`, s.archived && t('im Archiv')].filter(Boolean).join(' · ')),
       el('div', { className: isLow(s) ? 'warn' : '' }, t`${num(s.remaining)} g von ${num(s.weight, 0)} g · ${num(s.meters, 0)} m`),
-      el('progress', { max: s.weight, value: Math.max(0, s.remaining) })));
+      el('progress', { max: s.weight, value: Math.max(0, s.remaining) })),
+    s.photos.length > 0 && el('img', { className: 'spool-photo', src: `/api/spool-photos/${s.photos[0]}`, alt: t('Foto der Spule'), loading: 'lazy' }));
 }
 
 const dialogHead = (left) => el('div', { className: 'dialog-head' }, left,
@@ -843,6 +874,8 @@ function showDialog(...content) {
   dialog.scrollTop = 0;
 }
 
+const MAX_SPOOL_PHOTOS = 4;
+
 async function openSpool(id) {
   const s = await api(`/api/spools/${id}`);
   const box = el('div');
@@ -853,13 +886,14 @@ async function openSpool(id) {
     } catch (err) { report(err); }
   };
   const remove = async () => {
-    if (!confirm(t`Spule „${s.name}“ endgültig löschen?${s.prints ? t` ${s.prints} Drucke verlieren dann Spule und Kosten. Für leere Spulen besser das Archiv nutzen.` : ''}`)) return;
+    if (!confirm(t`Spule „${s.name}“ endgültig löschen?${s.prints ? t` ${s.prints} Drucke verlieren dann Spule und Kosten. Für leere Spulen besser das Archiv nutzen.` : ''}${s.photos.length ? t(' Auch ihre Fotos werden gelöscht.') : ''}`)) return;
     try {
       await api(`/api/spools/${s.id}`, { method: 'DELETE' });
       $('#detail').close();
     } catch (err) { report(err); }
   };
   const copy = () => editSpool(null, sameKind(s));
+  const changed = () => openSpool(s.id).catch(report);
   const row = (label, value) => [el('dt', {}, label), el('dd', {}, value === '' || value == null ? '–' : value)];
   const unit = (value, text) => (value == null ? null : `${num(value, 2)} ${text}`);
 
@@ -883,6 +917,9 @@ async function openSpool(id) {
           el('span', { className: 'muted' }, t` von ${num(s.weight, 0)} g übrig · ${num(s.meters, 0)} m`)),
         el('span', { className: 'muted' }, t`verbraucht ${num(s.used)} g`)),
       el('progress', { max: s.weight, value: Math.max(0, s.remaining) }),
+      el('h3', {}, t`Fotos (${s.photos.length} von ${MAX_SPOOL_PHOTOS})`),
+      photoStrip(s.photos, '/api/spool-photos', t('Foto der Spule'), changed),
+      s.photos.length < MAX_SPOOL_PHOTOS && photoButton(`/api/spools/${s.id}/photos`, changed, shrink),
       el('div', { className: 'spool-columns' },
         el('div', {}, el('h3', {}, t('Spule')), el('dl', {},
           row(t('Ort'), s.location), row(t('Chargennummer'), s.batch), row(t('Leergewicht'), unit(s.tare, 'g')),
@@ -1111,7 +1148,7 @@ async function loadBackup(state) {
   const files = el('input', { type: 'checkbox', checked: state.files,
     onchange: () => change('/api/backup', { method: 'PATCH', json: { files: files.checked } }) });
   $('#backup').replaceChildren(
-    el('p', { className: 'muted' }, t`Druckregal sichert einmal am Tag Spulen, Historie, Tags, Notizen, Projekte, Warteschlange und Druckfotos. Es bleiben die letzten ${state.keepDays} Tage erhalten. Die Zugangscodes deiner Drucker sind nicht enthalten.`),
+    el('p', { className: 'muted' }, t`Druckregal sichert einmal am Tag Spulen, Historie, Tags, Notizen, Projekte, Warteschlange und Fotos. Es bleiben die letzten ${state.keepDays} Tage erhalten. Die Zugangscodes deiner Drucker sind nicht enthalten.`),
     el('div', { className: 'actions' },
       state.targets.length > 0 && el('button', { className: 'primary', onclick: run }, t('Jetzt sichern')),
       el('button', { onclick: () => targetForm(formBox, change).catch(report) }, t('Ziel hinzufügen'))),

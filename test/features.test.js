@@ -298,6 +298,32 @@ test('Einkaufsliste: automatisch, von Hand, erledigt', async () => {
   assert.equal(await patch({ notes: 'x' }), false, 'bleibt erledigt');
 });
 
+test('Fotos je Spule: höchstens vier, löschen einzeln und mit der Spule', async () => {
+  const photoDir = path.join(dir, 'data', 'photos');
+  const before = (await readdir(photoDir)).length;
+  const spool = (await call('POST', '/api/spools', { material: 'PLA', weight: 1000 })).body;
+  assert.deepEqual(spool.photos, []);
+  const add = (type, id = spool.id) => fetch(`${base}/api/spools/${id}/photos`, {
+    method: 'PUT', headers: { 'x-druckregal': '1', 'content-type': type }, body: 'bild',
+  }).then((r) => r.status);
+  assert.equal(await add('image/svg+xml'), 415);
+  assert.equal(await add('image/jpeg', 9999), 404);
+  assert.deepEqual((await Promise.all([1, 2, 3, 4, 5, 6].map(() => add('image/jpeg')))).sort(), [201, 201, 201, 201, 409, 409]);
+  assert.equal((await readdir(photoDir)).length, before + 4, 'abgelehnte Fotos bleiben nicht liegen');
+
+  const { photos } = (await call('GET', '/api/spools')).body.find((s) => s.id === spool.id);
+  assert.equal(photos.length, 4);
+  const image = await fetch(`${base}/api/spool-photos/${photos[0]}`);
+  assert.deepEqual([image.headers.get('content-type'), await image.text()], ['image/jpeg', 'bild']);
+  assert.equal((await call('DELETE', `/api/spool-photos/${photos[3]}`)).status, 200);
+  assert.equal((await call('GET', `/api/spool-photos/${photos[3]}`)).status, 404);
+  assert.equal(await add('image/png'), 201);
+  assert.ok(!photos.includes((await call('GET', `/api/spools/${spool.id}`)).body.photos[3]), 'Nummern werden nicht wiederverwendet');
+  assert.equal((await call('PATCH', `/api/spools/${spool.id}`, { notes: 'x' })).body.photos.length, 4);
+  await call('DELETE', `/api/spools/${spool.id}`);
+  assert.equal((await readdir(photoDir)).length, before);
+});
+
 test('Statistik', () => {
   assert.deepEqual([monthsOf('last', new Date(2026, 1, 28))[0], monthsOf('last', new Date(2026, 1, 28))[11]], ['2025-03', '2026-02']);
   assert.deepEqual([monthsOf('2025')[0], monthsOf('2025')[11]], ['2025-01', '2025-12']);
@@ -328,5 +354,5 @@ test('alte Datenbank wird gesichert und umgestellt', async () => {
     assert.equal(migrated.db.prepare('SELECT spool_id FROM prints').get().spool_id, null);
     migrated.db.close();
   }
-  assert.ok((await readdir(dataDir)).includes('druckregal.db.vor-version-5'));
+  assert.ok((await readdir(dataDir)).includes('druckregal.db.vor-version-6'));
 });

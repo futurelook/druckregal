@@ -43,6 +43,7 @@ test('Backup sichern, aufräumen und auf neuem Rechner wiederherstellen', async 
   const spool = (await a.call('POST', '/api/spools', { material: 'PLA', weight: 1000 })).body;
   const print = (await a.call('POST', `/api/files/${file.id}/prints`, { date: '2026-12-01', grams: 50, spool_id: spool.id })).body;
   await a.call('PUT', `/api/prints/${print.id}/photos`, Buffer.from('foto'), { 'content-type': 'image/jpeg' });
+  await a.call('PUT', `/api/spools/${spool.id}/photos`, Buffer.from('spulenfoto'), { 'content-type': 'image/jpeg' });
   await a.call('POST', '/api/printers', { name: 'Voron', type: 'klipper', host: 'http://10.0.0.5', secret: 'GEHEIM-4711' });
   await a.call('PATCH', '/api/backup', { files: true });
 
@@ -83,7 +84,8 @@ test('Backup sichern, aufräumen und auf neuem Rechner wiederherstellen', async 
   await add(b, target);
   assert.deepEqual((await restore(b)).body, { files: 1, prints: 1, spools: 1 });
   assert.equal(await readFile(path.join(b.lib, 'Ordner', 'teil.gcode'), 'utf8'), ';TIME:600\n');
-  assert.equal((await readdir(path.join(b.data, 'photos'))).length, 1);
+  assert.equal((await readdir(path.join(b.data, 'photos'))).length, 2);
+  assert.equal((await b.call('GET', `/api/spools/${spool.id}`)).body.photos.length, 1);
   assert.equal((await b.call('GET', '/api/files')).body.length, 1);
   assert.deepEqual((await readdir(b.data)).filter((n) => n.startsWith('backup-')), []);
 
