@@ -104,9 +104,9 @@ export function createParser() {
     text = text.trim();
     if (!text) return;
     if (text[0] === ';') return comment(text);
-    const command = /^(?:N\d+\s*)?([GM])0*(\d+)(?![\d.])/i.exec(text);
+    const command = /^(?:N\d+\s*)?([GM])(\d+)(?![\d.])/i.exec(text);
     if (!command) return;
-    const code = command[1].toUpperCase() + command[2];
+    const code = command[1].toUpperCase() + Number(command[2]); // G01 = G1
     if (code === 'G90') relative = false;
     else if (code === 'G91') relative = true;
     else if (code === 'M82') relativeE = false;

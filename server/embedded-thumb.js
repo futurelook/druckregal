@@ -60,11 +60,13 @@ async function fromGcode(file) {
     const head = Buffer.alloc(2 * 1024 * 1024);
     const { bytesRead } = await handle.read(head, 0, head.length, 0);
     const text = head.toString('utf8', 0, bytesRead);
-    const re = /; thumbnail begin (\d+)x(\d+) \d+\r?\n([\s\S]*?); thumbnail end/g;
     let best = null;
-    for (const m of text.matchAll(re)) {
-      const area = Number(m[1]) * Number(m[2]);
-      if (!best || area > best.area) best = { area, data: m[3] };
+    for (const part of text.split('; thumbnail begin ').slice(1)) {
+      const size = /^(\d+)x(\d+) \d+\r?\n/.exec(part);
+      const end = part.indexOf('; thumbnail end');
+      if (!size || end < 0) continue;
+      const area = Number(size[1]) * Number(size[2]);
+      if (!best || area > best.area) best = { area, data: part.slice(size[0].length, end) };
     }
     return best ? Buffer.from(best.data.replace(/[;\s]/g, ''), 'base64') : null;
   } finally {

@@ -8,7 +8,11 @@ import { createApp } from '../server/app.js';
 import { createParser } from '../public/gcode.js';
 import { parseGcode, parseOrigin, parseSliceInfo } from '../server/metadata.js';
 import { groupBy, monthsOf, summarize } from '../public/stats.js';
-import { isSimilar } from '../server/projects.js';
+import { cleanBase } from '../public/label.js';
+import { embeddedThumb } from '../server/embedded-thumb.js';
+import { cleanName } from '../server/library.js';
+import { printerFields } from '../server/printers.js';
+import { isSimilar, stemOf } from '../server/projects.js';
 
 let dir, app, base;
 before(async () => {
@@ -44,6 +48,37 @@ test('Druckdaten aus Cura, Orca/Prusa, Bambu und 3MF', () => {
   assert.equal(info.minutes, 30);
   assert.equal(info.grams, 30.5);
   assert.equal(info.plates[1].minutes, 20);
+});
+
+test('Präparierte Dateien und Namen bremsen die Auswertung nicht aus', async () => {
+  const many = (text, length = 400_000) => text.repeat(Math.ceil(length / text.length));
+  const file = path.join(dir, 'praepariert.gcode');
+  await writeFile(file, many('; thumbnail begin 1x1 1\n', 2_000_000));
+  const hostOf = (host) => printerFields({ type: 'klipper', name: 'x', host }).host;
+  const cases = {
+    Druckzeit: () => parseGcode(`; estimated printing time (normal mode) = ${many('1')}x\n`),
+    Attribute: () => parseSliceInfo(`<plate><filament ${many('a')}></plate>`),
+    Platten: () => parseSliceInfo(many('<plate>')),
+    Filamente: () => parseSliceInfo(`<plate>${many('<filament ')}</plate>`),
+    Herkunft: () => parseOrigin(many('<metadata name="Designer"')),
+    Vorschaubild: () => embeddedThumb(file, 'gcode'),
+    Befehl: () => parse(`M83\nG1 X5 Y0 E1\nG${many('0')}.\n`, 65_536),
+    Dateiname: () => cleanName(`a${many('.')}x`),
+    Projektname: () => stemOf(`a${many(' ')}x.stl`),
+    Druckeradresse: () => hostOf(`http://a/${many('/')}x`),
+    Etikettadresse: () => cleanBase(`http://a/${many('/')}x`),
+  };
+  for (const [name, run] of Object.entries(cases)) {
+    const start = performance.now();
+    await run();
+    const ms = Math.round(performance.now() - start);
+    assert.ok(ms < 1500, `${name}: ${ms} ms`);
+  }
+
+  assert.equal(cleanName('Teil...'), 'Teil');
+  assert.equal(stemOf('Halter  (2).stl'), 'Halter');
+  assert.equal(cleanBase('druckregal.local:8080//'), 'http://druckregal.local:8080');
+  assert.equal(hostOf('http://a/b//'), 'http://a/b');
 });
 
 test('Druckdaten werden nach einem Update nachgelesen, auch bei neuem Zeitstempel', async () => {
@@ -156,6 +191,8 @@ G1 X10 Y20 E3`);
   assert.equal(absolute.points.length / 6, 3);
   assert.deepEqual(absolute.layers.map((l) => l.start), [0, 2]);
   assert.deepEqual([...absolute.points.slice(0, 6)].map((v) => Math.round(v * 10) / 10), [10, 10, 0.2, 20, 10, 0.2]);
+
+  assert.equal(parse('M83\nG01 X5 Y0 E1\nN12 g001 X9 E1\nG1.1 X20 E1\n').points.length / 6, 2, 'führende Nullen');
 
   const relative = parse('M83\nG1 Z0.2\nG1X10Y0E.5\nG1 X20 E-.5\nG91\nG1 X5 E.2\nG90\nG1 Z0.4\nG1 X0 E1\n');
   assert.deepEqual([relative.points.length / 6, relative.layers.length, relative.points[9]], [3, 2, 25]);

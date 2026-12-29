@@ -11,7 +11,9 @@ export function cleanBase(text) {
   if (!value) return '';
   try {
     const url = new URL(/^https?:\/\//i.test(value) ? value : `http://${value}`);
-    return (url.origin + url.pathname).replace(/\/+$/, '');
+    let base = url.origin + url.pathname;
+    while (base.endsWith('/')) base = base.slice(0, -1);
+    return base;
   } catch {
     return '';
   }

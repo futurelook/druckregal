@@ -10,15 +10,16 @@ export const DENSITY = { PLA: 1.24, PETG: 1.27, ABS: 1.04, ASA: 1.07, TPU: 1.21,
 
 const number = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 const sum = (text) => {
-  const values = String(text).split(/[,;]/).map((v) => parseFloat(v)).filter(Number.isFinite);
+  const values = String(text).split(/[,;]/).map((v) => Number.parseFloat(v)).filter(Number.isFinite);
   return values.length ? values.reduce((a, b) => a + b, 0) : null;
 };
 const round1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
 
+// Die Suchmuster hier müssen auch bei präparierten Dateien schnell bleiben: kein Neuansatz mitten in einer langen Zeichenfolge.
 function minutesFrom(text) {
   const units = { d: 1440, h: 60, m: 1, s: 1 / 60 };
   let total = 0;
-  for (const [, value, unit] of text.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/g)) total += Number(value) * units[unit];
+  for (const [, value, unit] of text.matchAll(/(?<!\d)(\d+(?:\.\d+)?)\s*([dhms])/g)) total += Number(value) * units[unit];
   return total ? Math.round(total) : null;
 }
 
@@ -42,14 +43,17 @@ export function parseGcode(text) {
   return { minutes, grams: round1(grams), approx, layer, materials: types };
 }
 
-const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+const attributes = (tag) => Object.fromEntries([...tag.matchAll(/(?<![\w-])([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
 
 export function parseSliceInfo(xml) {
   const plates = [];
   const materials = new Set();
-  for (const [, body] of xml.matchAll(/<plate>([\s\S]*?)<\/plate>/g)) {
-    const values = Object.fromEntries([...body.matchAll(/<metadata [^>]*>/g)].map(([t]) => attributes(t)).map((a) => [a.key, a.value]));
-    const filaments = [...body.matchAll(/<filament [^>]*>/g)].map(([t]) => attributes(t));
+  for (const part of xml.split('</plate>').slice(0, -1)) {
+    const start = part.indexOf('<plate>');
+    if (start < 0) continue;
+    const body = part.slice(start);
+    const values = Object.fromEntries([...body.matchAll(/<metadata [^<>]*>/g)].map(([t]) => attributes(t)).map((a) => [a.key, a.value]));
+    const filaments = [...body.matchAll(/<filament [^<>]*>/g)].map(([t]) => attributes(t));
     filaments.forEach((f) => f.type && materials.add(f.type));
     const seconds = number(values.prediction);
     plates.push({
@@ -67,7 +71,7 @@ export function parseOrigin(xml) {
   const entities = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&', '#34': '"', '#39': "'" };
   const decode = (t) => t.replace(/&(quot|apos|lt|gt|amp|#34|#39);/g, (_, name) => entities[name]);
   const find = (name) => {
-    const value = new RegExp(`<metadata\\s+name="${name}"[^>]*>([^<]*)`, 'i').exec(xml)?.[1] ?? '';
+    const value = new RegExp(`<metadata\\s+name="${name}"[^<>]*>([^<]*)`, 'i').exec(xml)?.[1] ?? '';
     const text = decode(decode(value)).trim(); // steht dort oft doppelt kodiert
     return text === '[]' ? '' : text.slice(0, 200);
   };

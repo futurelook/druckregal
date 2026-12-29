@@ -5,7 +5,7 @@ export function stemOf(name) {
   return name
     .replace(/(\.gcode)?\.[^.]+$/i, '')
     .replace(/^[A-Z][A-Z0-9]{1,5}_(?=.)/, '')
-    .replace(/\s*\(\d+\)$/, '')
+    .replace(/\(\d+\)$/, '')
     .trim();
 }
 

@@ -81,7 +81,7 @@ const octoprint = {
     return {
       state,
       file: active ? job?.file?.name ?? '' : '',
-      progress: active ? round(progress?.completion ?? NaN) : null,
+      progress: active ? round(progress?.completion ?? Number.NaN) : null,
       minutesLeft: active && progress?.printTimeLeft != null ? round(progress.printTimeLeft / 60) : null,
       nozzle: round(temperature.tool0?.actual),
       bed: round(temperature.bed?.actual),
@@ -268,7 +268,8 @@ export function printerFields(body, old) {
     let url;
     try { url = new URL(/^https?:\/\//i.test(host) ? host : `http://${host}`); } catch { fail('Adresse ist ungültig', 400); }
     if (url.username || url.password) fail('Bitte keine Zugangsdaten in die Adresse schreiben', 400);
-    host = (url.origin + url.pathname).replace(/\/+$/, '');
+    host = url.origin + url.pathname;
+    while (host.endsWith('/')) host = host.slice(0, -1);
   }
 
   const serial = type === 'bambu' ? text(body.serial ?? old?.serial).toUpperCase() : '';

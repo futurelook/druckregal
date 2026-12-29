@@ -23,7 +23,8 @@ const extOf = (name) => path.extname(name).slice(1).toLowerCase();
 
 // Ein einzelner Datei- oder Ordnername, der auf Windows und Linux funktioniert.
 export function cleanName(name) {
-  const clean = String(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim().replace(/\.+$/, '');
+  let clean = String(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').trim();
+  while (clean.endsWith('.')) clean = clean.slice(0, -1);
   if (!clean || clean.startsWith('.')) throw new HttpError(400, 'Ungültiger Name');
   return clean;
 }
